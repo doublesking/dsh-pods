@@ -671,6 +671,226 @@ function createThemePour() {
 }
 
 		const themePour = createThemePour();
+/**
+ * 输入框未发送附件的暂存（纯逻辑，不碰 DOM）。
+ *
+ * dsh 切换会话时会销毁该会话的输入框状态，保存下来的草稿只有文字，附件随之丢失。
+ * 这里按会话记住用户加进输入框的浏览器 File，并对照输入框里实际还显示的附件做核对：
+ * 用户删掉或已发送的不再保留；切回会话时，把输入框里缺的那些交给调用方重新加回去。
+ * 只在内存里，刷新页面后清空。
+ */
+
+/** @typedef {{ names: string[], images: number[] }} RailSnapshot 输入框附件栏里还在的文件名和图片字节数（图片缩略图没有名字，按字节数认） */
+
+/** dsh 把浏览器声明为图片的文件放进图片缩略图，其余是文件卡片（卡片标题即文件名）。 */
+function isImageFile(file) {
+	return typeof file?.type === "string" && file.type.startsWith("image/");
+}
+
+/**
+ * @param {{ now?: () => number, pendingMs?: number }} [options]
+ *   pendingMs：刚加进来、还没在附件栏出现的文件最多等这么久（只算输入框挂在该会话上的时间，切走期间不计）；超时仍没出现，视为被 dsh 拒收。
+ */
+function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 15000 } = {}) {
+	/** @type {Map<string, { file: File, image: boolean, seen: boolean, waited: number, since: number | null }[]>} */
+	const bySession = new Map();
+
+	const entriesOf = (sessionId) => bySession.get(sessionId) ?? [];
+	// 还没出现时已等了多久：之前挂着时累计的，加上这次挂上以来的
+	const elapsed = (entry, at) => entry.waited + (entry.since === null ? 0 : at - entry.since);
+	const waiting = (at) => ({ seen: false, waited: 0, since: at });
+	const store = (sessionId, entries) => {
+		if (entries.length === 0) bySession.delete(sessionId);
+		else bySession.set(sessionId, entries);
+	};
+
+	/** 逐个对照附件栏：返回每条记录此刻是否还在栏里（文件按名字、图片按字节数，各自一一配对）。 */
+	function match(entries, rail) {
+		const count = (keys) => {
+			const left = new Map();
+			for (const key of keys) left.set(key, (left.get(key) ?? 0) + 1);
+			return left;
+		};
+		const names = count(rail.names);
+		const images = count(rail.images);
+		return entries.map((entry) => {
+			const pool = entry.image ? images : names;
+			const key = entry.image ? entry.file.size : entry.file.name;
+			const left = pool.get(key) ?? 0;
+			if (left <= 0) return false;
+			pool.set(key, left - 1);
+			return true;
+		});
+	}
+
+	return {
+		/** 用户往这个会话的输入框里加了文件。 */
+		intake(sessionId, files) {
+			if (!sessionId || files.length === 0) return;
+			const at = now();
+			store(sessionId, [...entriesOf(sessionId), ...files.map((file) => ({ file, image: isImageFile(file), ...waiting(at) }))]);
+		},
+
+		/** 输入框仍挂在这个会话上时，按附件栏现状更新：出现过又不见了的（删掉或已发送）不再保留。 */
+		reconcile(sessionId, rail) {
+			const entries = entriesOf(sessionId);
+			if (entries.length === 0) return;
+			const present = match(entries, rail);
+			const at = now();
+			const next = [];
+			entries.forEach((entry, i) => {
+				if (present[i]) next.push({ ...entry, seen: true });
+				else if (!entry.seen && elapsed(entry, at) < pendingMs) next.push(entry);
+			});
+			store(sessionId, next);
+		},
+
+		/** 切回会话时：附件栏里缺了哪些就返回哪些，调用方重新加回输入框；返回的记录重新进入等待出现的状态。 */
+		restorePlan(sessionId, rail) {
+			const at = now();
+			// 从没在附件栏出现过、又已等过 pendingMs 的，是被 dsh 拒收的：不再重试
+			const entries = entriesOf(sessionId).filter((entry) => entry.seen || elapsed(entry, at) < pendingMs);
+			store(sessionId, entries);
+			if (entries.length === 0) return [];
+			const present = match(entries, rail);
+			const missing = [];
+			store(sessionId, entries.map((entry, i) => {
+				if (present[i]) return entry.seen ? entry : { ...entry, since: at };
+				missing.push(entry.file);
+				return { ...entry, ...waiting(at) };
+			}));
+			return missing;
+		},
+
+		/** 输入框离开这个会话：还没出现的停止计时，切走期间不算等待时间。 */
+		leave(sessionId) {
+			const at = now();
+			store(sessionId, entriesOf(sessionId).map((entry) => entry.seen || entry.since === null ? entry : { ...entry, waited: elapsed(entry, at), since: null }));
+		},
+
+		/** 当前为这个会话保留的文件（测试与调试用）。 */
+		files(sessionId) {
+			return entriesOf(sessionId).map((entry) => entry.file);
+		}
+	};
+}
+
+		// 输入框附件暂存：dsh 切换会话时会丢掉未发送的附件（草稿只存文字），Pod 记住用户加进来的文件，切回会话时重新加回
+		const attachmentKeeper = createAttachmentKeeper();
+		const SESSION_ATTR = "data-conversation-session";
+		let restoringAttachments = false;
+		function sessionOfNode(node) {
+			const el = node instanceof Element ? node : node?.parentElement ?? null;
+			return el?.closest(`[${SESSION_ATTR}]`)?.getAttribute(SESSION_ATTR) ?? null;
+		}
+		// 图片缩略图没有文件名，用它的预览 blob 的字节数认出是哪张；同一个预览地址只读一次
+		const imageSizes = new Map();
+		function imageSize(img) {
+			const src = img?.currentSrc || img?.src || "";
+			if (!src.startsWith("blob:")) return Promise.resolve(-1);
+			let size = imageSizes.get(src);
+			if (size === undefined) {
+				size = fetch(src).then((res) => res.blob()).then((blob) => blob.size, () => -1);
+				imageSizes.set(src, size);
+			}
+			return size;
+		}
+		async function readAttachmentRail(root) {
+			const slot = root.querySelector('[data-composer-card] [data-slot="conversation.input.attachments"]');
+			if (slot === null) return null;
+			const names = [...slot.querySelectorAll('[class*="_card"][title]')].map((el) => el.getAttribute("title") ?? "");
+			const imgs = [...slot.querySelectorAll('[class*="_imageItem"]')].map((item) => item.querySelector("img"));
+			// 删掉或发出的图片，dsh 会回收它的预览地址；只留当前附件栏里还在的
+			const live = new Set(imgs.map((img) => img?.currentSrc || img?.src || ""));
+			for (const src of imageSizes.keys()) if (!live.has(src)) imageSizes.delete(src);
+			const images = await Promise.all(imgs.map(imageSize));
+			return { names, images };
+		}
+		/** 记下用户从文件选择、拖放、粘贴加进输入框的文件；归到输入框所在的会话（拖到页面别处时归到唯一的输入框） */
+		function startAttachmentKeeper() {
+			const inComposer = (target) => (target instanceof Element ? target : target?.parentElement ?? null)?.closest("[data-composer-card]") != null;
+			const composerSession = (target) => {
+				if (inComposer(target)) return sessionOfNode(target);
+				const cards = document.querySelectorAll("[data-composer-card]");
+				return cards.length === 1 ? sessionOfNode(cards[0]) : null;
+			};
+			const onChange = (event) => {
+				const input = event.target;
+				if (restoringAttachments || !(input instanceof HTMLInputElement) || input.type !== "file" || !inComposer(input)) return;
+				attachmentKeeper.intake(sessionOfNode(input), [...(input.files ?? [])]);
+			};
+			const onDrop = (event) => {
+				const files = [...(event.dataTransfer?.items ?? [])]
+					.filter((item) => item.kind === "file" && item.webkitGetAsEntry?.()?.isDirectory !== true)
+					.map((item) => item.getAsFile())
+					.filter((file) => file !== null);
+				if (files.length > 0) attachmentKeeper.intake(composerSession(event.target), files);
+			};
+			const onPaste = (event) => {
+				const files = [...(event.clipboardData?.files ?? [])];
+				if (files.length > 0 && inComposer(event.target)) attachmentKeeper.intake(sessionOfNode(event.target), files);
+			};
+			document.addEventListener("change", onChange, true);
+			document.addEventListener("drop", onDrop, true);
+			document.addEventListener("paste", onPaste, true);
+			return () => {
+				document.removeEventListener("change", onChange, true);
+				document.removeEventListener("drop", onDrop, true);
+				document.removeEventListener("paste", onPaste, true);
+			};
+		}
+		/** 输入框挂在这个会话上时：先把丢掉的附件加回去，之后跟着附件栏更新（删掉、发送的不再保留） */
+		function useAttachmentKeeper(sessionId, anchorRef) {
+			useEffect(() => {
+				const root = anchorRef.current?.closest(`[${SESSION_ATTR}]`) ?? null;
+				if (root === null || sessionId === undefined || root.getAttribute(SESSION_ATTR) !== sessionId) return undefined;
+				let disposed = false;
+				const current = () => !disposed && root.isConnected && root.getAttribute(SESSION_ATTR) === sessionId;
+				let reads = 0;
+				const observer = new MutationObserver(() => {
+					if (!current()) return;
+					const read = ++reads;
+					readAttachmentRail(root).then((rail) => {
+						if (read === reads && rail !== null && current()) attachmentKeeper.reconcile(sessionId, rail);
+					});
+				});
+				let timer;
+				let tries = 0;
+				const restore = async () => {
+					const rail = await readAttachmentRail(root);
+					if (disposed) return;
+					const input = root.querySelector('[data-composer-card] input[type="file"]');
+					if ((rail === null || input === null) && ++tries < 20) {
+						timer = setTimeout(restore, 150);
+						return;
+					}
+					if (rail !== null && input !== null && current()) {
+						const files = attachmentKeeper.restorePlan(sessionId, rail);
+						if (files.length > 0) {
+							const transfer = new DataTransfer();
+							for (const file of files) transfer.items.add(file);
+							restoringAttachments = true;
+							try {
+								input.files = transfer.files;
+								input.dispatchEvent(new Event("change", { bubbles: true }));
+							} finally {
+								restoringAttachments = false;
+							}
+						}
+					}
+					const card = root.querySelector("[data-composer-card]");
+					if (card !== null) observer.observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ["title"] });
+				};
+				restore();
+				return () => {
+					disposed = true;
+					attachmentKeeper.leave(sessionId);
+					clearTimeout(timer);
+					observer.takeRecords();
+					observer.disconnect();
+				};
+			}, [sessionId]);
+		}
 		const PLUGIN_ID = "dsh-pod-ui";
 		const SUBAGENT_CHAT_ADDRESS = "dsh-resource://subagentchat/session/";
 		const DISPATCH_FLASH_MS = 1600;
@@ -3794,6 +4014,7 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 
 		function DockOverlay({ sessionId, useSessions, useSessionStatus, openWorker, stopWorker, refreshCatalog, openRouter }) {
 			const anchorRef = useRef(null);
+			useAttachmentKeeper(sessionId, anchorRef);
 			const hasSessions = typeof useSessions === "function";
 			const origin = hasSessions ? useSessions((s) => s.byId?.[sessionId]?.origin) : void 0;
 			const catalog = hasSessions ? useSessions((s) => s.projectionsBySession?.[sessionId]?.values?.subagentCatalog) : void 0;
@@ -4061,6 +4282,7 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			}, "pod-ui: styles");
 			ctx.effect(startResponseReveal, "pod-ui: response reveal");
 			ctx.effect(startKeyboardFit, "pod-ui: keyboard fit");
+			ctx.effect(startAttachmentKeeper, "pod-ui: keep composer attachments");
 			ctx.effect(() => () => {
 				themePour.dispose();
 			}, "pod-ui: theme pour");

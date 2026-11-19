@@ -22,15 +22,18 @@ function stripEsmExports(code) {
 }
 
 const bundledPour = stripEsmExports(readFileSync(join(root, "src", "theme-pour.js"), "utf8"));
+const bundledKeeper = stripEsmExports(readFileSync(join(root, "src", "attachment-keeper.js"), "utf8"));
 
 const source = readFileSync(join(root, "src", "client.src.js"), "utf8");
 if (source.split("/*__ASSETS__*/").length !== 2) throw new Error("expected exactly one /*__ASSETS__*/ placeholder");
 if (source.split("/*__THEME_POUR__*/").length !== 2) throw new Error("expected exactly one /*__THEME_POUR__*/ placeholder");
+if (source.split("/*__ATTACHMENT_KEEPER__*/").length !== 2) throw new Error("expected exactly one /*__ATTACHMENT_KEEPER__*/ placeholder");
 
 const picked = Object.fromEntries(REQUIRED.map((key) => [key, assets[key]]));
 const out = source
 	.replace("/*__ASSETS__*/", JSON.stringify(picked))
-	.replace("/*__THEME_POUR__*/", () => bundledPour);
+	.replace("/*__THEME_POUR__*/", () => bundledPour)
+	.replace("/*__ATTACHMENT_KEEPER__*/", () => bundledKeeper);
 
 writeFileSync(join(root, "lib", "client.js"), out);
 process.stdout.write(`lib/client.js ${(out.length / 1024).toFixed(0)} KB, assets: ${REQUIRED.join(", ")}\n`);
