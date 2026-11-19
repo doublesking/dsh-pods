@@ -680,7 +680,7 @@ function createThemePour() {
  * 只在内存里，刷新页面后清空。
  */
 
-/** @typedef {{ names: string[], images: number }} RailSnapshot 输入框附件栏里还在的文件名（按顺序）和图片数 */
+/** @typedef {{ names: string[], images: number[] }} RailSnapshot 输入框附件栏里还在的文件名和图片字节数（图片缩略图没有名字，按字节数认） */
 
 /** dsh 把浏览器声明为图片的文件放进图片缩略图，其余是文件卡片（卡片标题即文件名）。 */
 function isImageFile(file) {
@@ -701,20 +701,21 @@ function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 15000 } = 
 		else bySession.set(sessionId, entries);
 	};
 
-	/** 逐个对照附件栏：返回每条记录此刻是否还在栏里（文件按名字一一配对，图片按顺序占用图片个数）。 */
+	/** 逐个对照附件栏：返回每条记录此刻是否还在栏里（文件按名字、图片按字节数，各自一一配对）。 */
 	function match(entries, rail) {
-		const names = new Map();
-		for (const name of rail.names) names.set(name, (names.get(name) ?? 0) + 1);
-		let images = rail.images;
+		const count = (keys) => {
+			const left = new Map();
+			for (const key of keys) left.set(key, (left.get(key) ?? 0) + 1);
+			return left;
+		};
+		const names = count(rail.names);
+		const images = count(rail.images);
 		return entries.map((entry) => {
-			if (entry.image) {
-				if (images <= 0) return false;
-				images -= 1;
-				return true;
-			}
-			const left = names.get(entry.file.name) ?? 0;
+			const pool = entry.image ? images : names;
+			const key = entry.image ? entry.file.size : entry.file.name;
+			const left = pool.get(key) ?? 0;
 			if (left <= 0) return false;
-			names.set(entry.file.name, left - 1);
+			pool.set(key, left - 1);
 			return true;
 		});
 	}
@@ -771,13 +772,24 @@ function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 15000 } = 
 			const el = node instanceof Element ? node : node?.parentElement ?? null;
 			return el?.closest(`[${SESSION_ATTR}]`)?.getAttribute(SESSION_ATTR) ?? null;
 		}
-		function readAttachmentRail(root) {
+		// 图片缩略图没有文件名，用它的预览 blob 的字节数认出是哪张；同一个预览地址只读一次
+		const imageSizes = new Map();
+		function imageSize(img) {
+			const src = img?.currentSrc || img?.src || "";
+			if (!src.startsWith("blob:")) return Promise.resolve(-1);
+			let size = imageSizes.get(src);
+			if (size === undefined) {
+				size = fetch(src).then((res) => res.blob()).then((blob) => blob.size, () => -1);
+				imageSizes.set(src, size);
+			}
+			return size;
+		}
+		async function readAttachmentRail(root) {
 			const slot = root.querySelector('[data-composer-card] [data-slot="conversation.input.attachments"]');
 			if (slot === null) return null;
-			return {
-				names: [...slot.querySelectorAll('[class*="_card"][title]')].map((el) => el.getAttribute("title") ?? ""),
-				images: slot.querySelectorAll('[class*="_imageItem"]').length
-			};
+			const names = [...slot.querySelectorAll('[class*="_card"][title]')].map((el) => el.getAttribute("title") ?? "");
+			const images = await Promise.all([...slot.querySelectorAll('[class*="_imageItem"]')].map((item) => imageSize(item.querySelector("img"))));
+			return { names, images };
 		}
 		/** 记下用户从文件选择、拖放、粘贴加进输入框的文件；归到输入框所在的会话（拖到页面别处时归到唯一的输入框） */
 		function startAttachmentKeeper() {
@@ -817,16 +829,21 @@ function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 15000 } = 
 			useEffect(() => {
 				const root = anchorRef.current?.closest(`[${SESSION_ATTR}]`) ?? null;
 				if (root === null || sessionId === undefined || root.getAttribute(SESSION_ATTR) !== sessionId) return undefined;
-				const current = () => root.isConnected && root.getAttribute(SESSION_ATTR) === sessionId;
+				let disposed = false;
+				const current = () => !disposed && root.isConnected && root.getAttribute(SESSION_ATTR) === sessionId;
+				let reads = 0;
 				const observer = new MutationObserver(() => {
 					if (!current()) return;
-					const rail = readAttachmentRail(root);
-					if (rail !== null) attachmentKeeper.reconcile(sessionId, rail);
+					const read = ++reads;
+					readAttachmentRail(root).then((rail) => {
+						if (read === reads && rail !== null && current()) attachmentKeeper.reconcile(sessionId, rail);
+					});
 				});
 				let timer;
 				let tries = 0;
-				const restore = () => {
-					const rail = readAttachmentRail(root);
+				const restore = async () => {
+					const rail = await readAttachmentRail(root);
+					if (disposed) return;
 					const input = root.querySelector('[data-composer-card] input[type="file"]');
 					if ((rail === null || input === null) && ++tries < 20) {
 						timer = setTimeout(restore, 150);
@@ -851,6 +868,7 @@ function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 15000 } = 
 				};
 				restore();
 				return () => {
+					disposed = true;
 					clearTimeout(timer);
 					observer.takeRecords();
 					observer.disconnect();

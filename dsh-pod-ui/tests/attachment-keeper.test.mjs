@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createAttachmentKeeper, isImageFile } from "../src/attachment-keeper.js";
 
 const file = (name, type = "application/pdf") => new File(["x"], name, { type });
-const rail = (names = [], images = 0) => ({ names, images });
+const rail = (names = [], images = []) => ({ names, images });
 const names = (files) => files.map((f) => f.name);
 
 function clock() {
@@ -70,14 +70,24 @@ test("same-named files are matched one to one", () => {
 	assert.equal(keeper.restorePlan("pod", rail()).length, 1);
 });
 
-test("images are tracked by count, files by name", () => {
+test("images are matched by byte size, files by name", () => {
 	const keeper = createAttachmentKeeper();
 	const img = file("shot.png", "image/png");
 	keeper.intake("pod", [img, file("a.pdf")]);
-	keeper.reconcile("pod", rail(["a.pdf"], 1));
-	assert.deepEqual(keeper.restorePlan("pod", rail(["a.pdf"], 0)), [img]);
+	keeper.reconcile("pod", rail(["a.pdf"], [img.size]));
+	assert.deepEqual(keeper.restorePlan("pod", rail(["a.pdf"], [])), [img]);
 	assert.equal(isImageFile(img), true);
 	assert.equal(isImageFile(file("a.pdf")), false);
+});
+
+test("removing the first of two images keeps the second, not the first", () => {
+	const keeper = createAttachmentKeeper();
+	const first = new File(["x"], "image.png", { type: "image/png" });
+	const second = new File(["yy"], "image.png", { type: "image/png" });
+	keeper.intake("pod", [first, second]);
+	keeper.reconcile("pod", rail([], [first.size, second.size]));
+	keeper.reconcile("pod", rail([], [second.size]));
+	assert.deepEqual(keeper.restorePlan("pod", rail()), [second]);
 });
 
 test("sessions are kept apart", () => {

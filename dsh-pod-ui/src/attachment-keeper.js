@@ -7,7 +7,7 @@
  * 只在内存里，刷新页面后清空。
  */
 
-/** @typedef {{ names: string[], images: number }} RailSnapshot 输入框附件栏里还在的文件名（按顺序）和图片数 */
+/** @typedef {{ names: string[], images: number[] }} RailSnapshot 输入框附件栏里还在的文件名和图片字节数（图片缩略图没有名字，按字节数认） */
 
 /** dsh 把浏览器声明为图片的文件放进图片缩略图，其余是文件卡片（卡片标题即文件名）。 */
 export function isImageFile(file) {
@@ -28,20 +28,21 @@ export function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 150
 		else bySession.set(sessionId, entries);
 	};
 
-	/** 逐个对照附件栏：返回每条记录此刻是否还在栏里（文件按名字一一配对，图片按顺序占用图片个数）。 */
+	/** 逐个对照附件栏：返回每条记录此刻是否还在栏里（文件按名字、图片按字节数，各自一一配对）。 */
 	function match(entries, rail) {
-		const names = new Map();
-		for (const name of rail.names) names.set(name, (names.get(name) ?? 0) + 1);
-		let images = rail.images;
+		const count = (keys) => {
+			const left = new Map();
+			for (const key of keys) left.set(key, (left.get(key) ?? 0) + 1);
+			return left;
+		};
+		const names = count(rail.names);
+		const images = count(rail.images);
 		return entries.map((entry) => {
-			if (entry.image) {
-				if (images <= 0) return false;
-				images -= 1;
-				return true;
-			}
-			const left = names.get(entry.file.name) ?? 0;
+			const pool = entry.image ? images : names;
+			const key = entry.image ? entry.file.size : entry.file.name;
+			const left = pool.get(key) ?? 0;
 			if (left <= 0) return false;
-			names.set(entry.file.name, left - 1);
+			pool.set(key, left - 1);
 			return true;
 		});
 	}

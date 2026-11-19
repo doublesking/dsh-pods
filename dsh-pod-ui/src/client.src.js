@@ -21,13 +21,24 @@ window.__ModuleLoader__.load({
 			const el = node instanceof Element ? node : node?.parentElement ?? null;
 			return el?.closest(`[${SESSION_ATTR}]`)?.getAttribute(SESSION_ATTR) ?? null;
 		}
-		function readAttachmentRail(root) {
+		// 图片缩略图没有文件名，用它的预览 blob 的字节数认出是哪张；同一个预览地址只读一次
+		const imageSizes = new Map();
+		function imageSize(img) {
+			const src = img?.currentSrc || img?.src || "";
+			if (!src.startsWith("blob:")) return Promise.resolve(-1);
+			let size = imageSizes.get(src);
+			if (size === undefined) {
+				size = fetch(src).then((res) => res.blob()).then((blob) => blob.size, () => -1);
+				imageSizes.set(src, size);
+			}
+			return size;
+		}
+		async function readAttachmentRail(root) {
 			const slot = root.querySelector('[data-composer-card] [data-slot="conversation.input.attachments"]');
 			if (slot === null) return null;
-			return {
-				names: [...slot.querySelectorAll('[class*="_card"][title]')].map((el) => el.getAttribute("title") ?? ""),
-				images: slot.querySelectorAll('[class*="_imageItem"]').length
-			};
+			const names = [...slot.querySelectorAll('[class*="_card"][title]')].map((el) => el.getAttribute("title") ?? "");
+			const images = await Promise.all([...slot.querySelectorAll('[class*="_imageItem"]')].map((item) => imageSize(item.querySelector("img"))));
+			return { names, images };
 		}
 		/** 记下用户从文件选择、拖放、粘贴加进输入框的文件；归到输入框所在的会话（拖到页面别处时归到唯一的输入框） */
 		function startAttachmentKeeper() {
@@ -67,16 +78,21 @@ window.__ModuleLoader__.load({
 			useEffect(() => {
 				const root = anchorRef.current?.closest(`[${SESSION_ATTR}]`) ?? null;
 				if (root === null || sessionId === undefined || root.getAttribute(SESSION_ATTR) !== sessionId) return undefined;
-				const current = () => root.isConnected && root.getAttribute(SESSION_ATTR) === sessionId;
+				let disposed = false;
+				const current = () => !disposed && root.isConnected && root.getAttribute(SESSION_ATTR) === sessionId;
+				let reads = 0;
 				const observer = new MutationObserver(() => {
 					if (!current()) return;
-					const rail = readAttachmentRail(root);
-					if (rail !== null) attachmentKeeper.reconcile(sessionId, rail);
+					const read = ++reads;
+					readAttachmentRail(root).then((rail) => {
+						if (read === reads && rail !== null && current()) attachmentKeeper.reconcile(sessionId, rail);
+					});
 				});
 				let timer;
 				let tries = 0;
-				const restore = () => {
-					const rail = readAttachmentRail(root);
+				const restore = async () => {
+					const rail = await readAttachmentRail(root);
+					if (disposed) return;
 					const input = root.querySelector('[data-composer-card] input[type="file"]');
 					if ((rail === null || input === null) && ++tries < 20) {
 						timer = setTimeout(restore, 150);
@@ -101,6 +117,7 @@ window.__ModuleLoader__.load({
 				};
 				restore();
 				return () => {
+					disposed = true;
 					clearTimeout(timer);
 					observer.takeRecords();
 					observer.disconnect();
