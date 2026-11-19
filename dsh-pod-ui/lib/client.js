@@ -1558,6 +1558,46 @@ body[data-ds-dark-theme] [data-composer-card] [data-slot="conversation.input.att
 	border: 1px solid rgba(47, 107, 255, .24) !important;
 	box-shadow: 0 6px 16px -8px rgba(47, 107, 255, .32) !important;
 }
+/* 已发送消息里的附件：dsh 原生是 240×64 的灰底卡片，和输入框里的 Glow 胶囊不是一套。
+   文件统一成同款 34px 胶囊（各种格式只换图标和类型标签），图片缩略图换上同色描边和柔光阴影 */
+[data-message-attachments] { gap: 6px !important; align-items: center !important; }
+[data-message-attachments] [class*="_fileCard"] {
+	flex: 0 1 auto !important; width: auto !important; max-width: 260px !important; min-width: 0 !important;
+	height: 34px !important; min-height: 34px !important; padding: 0 12px 0 9px !important; gap: 6px !important;
+	border-radius: 999px !important; corner-shape: round !important;
+	background: linear-gradient(135deg, rgba(47, 107, 255, .10), rgba(20, 163, 168, .07)), rgba(255, 255, 255, .88) !important;
+	backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
+	border: 1px solid rgba(47, 107, 255, .24) !important;
+	box-shadow: 0 6px 18px -8px rgba(47, 107, 255, .32), 0 1px 0 rgba(255, 255, 255, .88) inset !important;
+}
+body[data-ds-dark-theme] [data-message-attachments] [class*="_fileCard"] {
+	background: linear-gradient(135deg, rgba(47, 107, 255, .20), rgba(20, 163, 168, .12)), rgba(20, 19, 25, .88) !important;
+	border-color: rgba(129, 148, 255, .34) !important;
+	box-shadow: 0 8px 22px -10px rgba(47, 107, 255, .44), 0 1px 0 rgba(244, 242, 248, .12) inset !important;
+}
+[data-message-attachments] [class*="_fileIcon"] { width: 18px !important; height: 18px !important; min-width: 18px !important; flex: none !important; }
+[data-message-attachments] [class*="_fileContent"] {
+	flex-direction: row !important; align-items: center !important; gap: 6px !important; min-width: 0 !important;
+}
+/* 流水区有一条 [data-chat-flow] [data-chat-flow-kind] * { overflow: visible !important }，这里得比它更具体才能裁出省略号、圆角 */
+[data-chat-flow] [data-message-attachments] [class*="_fileName"] {
+	font-size: 12.5px !important; font-weight: 500 !important; line-height: 1.2 !important;
+	flex: 0 1 auto; min-width: 0; max-width: 170px; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important;
+}
+[data-message-attachments] [class*="_fileMeta"] {
+	font-size: 11px !important; line-height: 1 !important; opacity: .72; flex: none;
+}
+[data-message-attachments] button[data-variant] {
+	border-radius: 16px !important; corner-shape: round !important;
+	border: 1px solid rgba(47, 107, 255, .24) !important;
+	box-shadow: 0 6px 18px -8px rgba(47, 107, 255, .32) !important;
+}
+[data-chat-flow] [data-message-attachments] button[data-variant] { overflow: hidden !important; }
+[data-message-attachments] button[data-variant] img { border-radius: inherit; }
+body[data-ds-dark-theme] [data-message-attachments] button[data-variant] {
+	border-color: rgba(129, 148, 255, .34) !important;
+	box-shadow: 0 8px 22px -10px rgba(47, 107, 255, .44) !important;
+}
 /* 单行时「+」、文字、发送三者落在同一条中线上：输入区固定 40px、上下内边距对称（原生新会话页是 52px、只有上边距，文字会偏上），提示语跟着对齐；两颗按钮同为 36px */
 [data-composer-card] [data-composer-input] { min-height: 40px !important; padding-top: 7.5px !important; padding-bottom: 7.5px !important; }
 [data-composer-card] [data-composer-placeholder] { top: 7.5px !important; }
