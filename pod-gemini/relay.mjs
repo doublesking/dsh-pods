@@ -22,7 +22,7 @@ const HEARTBEAT_MS = 30_000;
 const DOING_FLUSH_MS = 3_000;
 const BUSY_STALE_MS = 2 * 60_000;
 
-// Antigravity 账号里能用的模型（configOption "model" 的取值；思考强度另用 thought_level 设）。
+// Antigravity 账号里能用的模型（configOption "model" 的取值；思考强度另用 thought_level 设，只有 Flash 提供，Claude 两款没有这个选项）。
 // 2026-11-19 按 `agy models` 实测更新：Argon 已不在账号里；GPT-OSS 120B 与 Claude 共用额度池，暂不入档。
 export const MODELS = { flash: "gemini-3.8-flash", sonnet: "claude-sonnet-4-6", opus: "claude-opus-4-6-thinking" };
 const KNOWN_MODELS = new Set(Object.values(MODELS));
@@ -241,24 +241,27 @@ function nextModel(settings) {
 }
 
 /**
- * 把 wanted 设到 agy 上。setOption(configId, value) 成功返回 null，失败返回错误信息。
- * 模型设不上就按 quotaFallback 换下一个模型再试，直到设上或无路可退；思考强度设不上只记一笔，模型照用。
- * 返回 { applied, notes }：applied 是 agy 实际在用的 { model, effort }（effort 为 null 表示强度没设上、按默认跑；
+ * 把 wanted 设到 agy 上。setOption(configId, value) 返回 { error, offered }：error 成功时为 null；
+ * offered 是设置后 agy 报出的 configOptions id 列表（拿不到时为 null）。
+ * 模型设不上就按 quotaFallback 换下一个模型再试，直到设上或无路可退。
+ * 切到的模型不提供 thought_level（Claude 两款）就不设强度、也不提示；提供了却设不上，只记一笔，模型照用。
+ * 返回 { applied, notes }：applied 是 agy 实际在用的 { model, effort }（effort 为 null 表示按模型默认强度跑；
  * 一个模型都没设上时沿用 current，current 也没有就是 null，表示不知道在跑什么）；notes 是要告诉用户的话。
  */
 export async function applyWithFallback(setOption, wanted, current) {
-	if (current?.model === wanted.model && current?.effort === wanted.effort) return { applied: current, notes: [] };
+	if (current?.model === wanted.model && (current.effort === wanted.effort || current.effortOffered === false)) return { applied: current, notes: [] };
 	const notes = [];
 	let target = wanted;
 	while (target !== null) {
-		const modelError = await setOption("model", target.model);
+		const { error: modelError, offered } = await setOption("model", target.model);
 		if (modelError !== null) {
 			const next = nextModel(target);
 			notes.push(`设置模型 ${target.model} 失败（${modelError}）${next ? `，改用 ${describe(next)}` : "，没有可退的模型了"}`);
 			target = next;
 			continue;
 		}
-		const effortError = await setOption("thought_level", target.effort);
+		if (offered !== null && !offered.includes("thought_level")) return { applied: { model: target.model, effort: null, effortOffered: false }, notes };
+		const { error: effortError } = await setOption("thought_level", target.effort);
 		if (effortError !== null) {
 			notes.push(`设置思考强度 ${target.effort} 失败（${effortError}），${target.model} 按默认强度跑`);
 			return { applied: { model: target.model, effort: null }, notes };
@@ -350,7 +353,9 @@ async function onPrompt(msg) {
 	};
 	const setOption = async (configId, value) => {
 		const res = await ask("session/set_config_option", { sessionId, configId, value });
-		return res.error ? String(res.error.message ?? "出错") : null;
+		if (res.error) return { error: String(res.error.message ?? "出错"), offered: null };
+		const options = res.result?.configOptions;
+		return { error: null, offered: Array.isArray(options) ? options.map((option) => option?.id) : null };
 	};
 	const switchTo = async (wanted) => {
 		const result = await applyWithFallback(setOption, wanted, applied);

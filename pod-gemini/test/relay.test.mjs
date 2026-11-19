@@ -4,12 +4,17 @@ import { MODELS, TIERS, applyWithFallback, quotaFallback, resolveSettings, stall
 
 const none = { tier: null, model: null, effort: null };
 
-// setOption 替身：fails 里列出的 "configId=value" 返回错误，其余成功；calls 记下调用顺序
-function fakeAgy(fails = []) {
+// setOption 替身：fails 里列出的 "configId=value" 返回错误，其余成功；calls 记下调用顺序。
+// 和实测的 agy 一样：切到 Claude 后 configOptions 里没有 thought_level；offered=false 模拟拿不到 configOptions。
+function fakeAgy(fails = [], { offered = true } = {}) {
 	const calls = [];
+	let model = MODELS.flash;
 	const setOption = async (configId, value) => {
 		calls.push(`${configId}=${value}`);
-		return fails.includes(`${configId}=${value}`) ? "Invalid value" : null;
+		if (fails.includes(`${configId}=${value}`)) return { error: "Invalid value", offered: null };
+		if (configId === "model") model = value;
+		if (!offered) return { error: null, offered: null };
+		return { error: null, offered: model === MODELS.flash ? ["model", "thought_level", "mode"] : ["model", "mode"] };
 	};
 	return { calls, setOption };
 }
@@ -73,11 +78,34 @@ test("卡住换另一家", () => {
 	assert.deepEqual(stallFallback(MODELS.opus, "high"), { model: MODELS.flash, effort: "high" });
 });
 
-test("applyWithFallback：设置成功", async () => {
+test("applyWithFallback：Flash 设模型再设强度", async () => {
+	const agy = fakeAgy();
+	const { applied, notes } = await applyWithFallback(agy.setOption, TIERS.heavy, null);
+	assert.deepEqual(applied, { model: MODELS.flash, effort: "high" });
+	assert.deepEqual(notes, []);
+	assert.deepEqual(agy.calls, ["model=gemini-3.8-flash", "thought_level=high"]);
+});
+
+test("applyWithFallback：Claude 不提供 thought_level 就不设强度、不提示", async () => {
 	const agy = fakeAgy();
 	const { applied, notes } = await applyWithFallback(agy.setOption, TIERS.code, null);
-	assert.deepEqual(applied, { model: MODELS.sonnet, effort: "medium" });
+	assert.deepEqual(applied, { model: MODELS.sonnet, effort: null, effortOffered: false });
 	assert.deepEqual(notes, []);
+	assert.deepEqual(agy.calls, ["model=claude-sonnet-4-6"]);
+});
+
+test("applyWithFallback：同一 Claude 模型下一轮不再重设", async () => {
+	const agy = fakeAgy();
+	const current = { model: MODELS.opus, effort: null, effortOffered: false };
+	const { applied } = await applyWithFallback(agy.setOption, TIERS.expert, current);
+	assert.equal(applied, current);
+	assert.deepEqual(agy.calls, []);
+});
+
+test("applyWithFallback：拿不到 configOptions 时照常设强度", async () => {
+	const agy = fakeAgy([], { offered: false });
+	const { applied } = await applyWithFallback(agy.setOption, TIERS.code, null);
+	assert.deepEqual(applied, { model: MODELS.sonnet, effort: "medium" });
 	assert.deepEqual(agy.calls, ["model=claude-sonnet-4-6", "thought_level=medium"]);
 });
 
@@ -115,10 +143,10 @@ test("applyWithFallback：一个都没设上且不知道当前模型时记 null"
 	assert.equal(notes.length, 1);
 });
 
-test("applyWithFallback：思考强度设不上时保留模型，effort 记 null", async () => {
+test("applyWithFallback：提供了强度却设不上时保留模型，effort 记 null", async () => {
 	const agy = fakeAgy(["thought_level=high"]);
-	const { applied, notes } = await applyWithFallback(agy.setOption, TIERS.expert, null);
-	assert.deepEqual(applied, { model: MODELS.opus, effort: null });
+	const { applied, notes } = await applyWithFallback(agy.setOption, TIERS.heavy, null);
+	assert.deepEqual(applied, { model: MODELS.flash, effort: null });
 	assert.equal(notes.length, 1);
 	assert.match(notes[0], /思考强度 high 失败.*按默认强度跑/);
 });
