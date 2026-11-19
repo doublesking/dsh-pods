@@ -737,6 +737,29 @@ body[data-ds-dark-theme] [data-composer-card] [data-slot="conversation.input.att
 [data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"] [class*="_icon"] svg {
 	width: 16px !important; height: 16px !important;
 }
+/* 上传中：dsh 的进度是卡片底部一条 2px 横线、转圈是 20px 粗边圆环，放进 34px 高的胶囊里就成了一道横穿名字的线和被裁掉的弧。
+   改成胶囊内铺底的柔光进度（不定进度时来回扫过）和 14px 细环，文字与按钮浮在上面 */
+[data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"] { overflow: hidden; }
+[data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"] > [class*="_icon"],
+[data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"] > [class*="_body"] { position: relative; z-index: 1; }
+[data-composer-card] [data-slot="conversation.input.attachments"] [class*="_progressTrack"] {
+	position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important;
+	border-radius: inherit !important; background: transparent !important; z-index: 0; pointer-events: none;
+}
+[data-composer-card] [data-slot="conversation.input.attachments"] [class*="_progressBar"] {
+	border-radius: inherit !important;
+	background: linear-gradient(90deg, rgba(47, 107, 255, 0), rgba(47, 107, 255, .16) 55%, rgba(20, 163, 168, .14)) !important;
+}
+body[data-ds-dark-theme] [data-composer-card] [data-slot="conversation.input.attachments"] [class*="_progressBar"] {
+	background: linear-gradient(90deg, rgba(129, 148, 255, 0), rgba(129, 148, 255, .26) 55%, rgba(20, 163, 168, .2)) !important;
+}
+[data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"] [class*="_spinner"] {
+	width: 14px !important; height: 14px !important; box-sizing: border-box !important; border-width: 1.5px !important;
+	border-color: rgba(47, 107, 255, .2) !important; border-top-color: #2F6BFF !important;
+}
+body[data-ds-dark-theme] [data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"] [class*="_spinner"] {
+	border-color: rgba(129, 148, 255, .24) !important; border-top-color: #8194FF !important;
+}
 [data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"] [class*="_body"] {
 	display: inline-flex !important; flex-direction: row !important; align-items: center !important; gap: 6px !important; min-width: 0 !important;
 }
@@ -748,7 +771,7 @@ body[data-ds-dark-theme] [data-composer-card] [data-slot="conversation.input.att
 	font-size: 11px !important; line-height: 1 !important; opacity: .72; white-space: nowrap; flex: none;
 }
 [data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"] [class*="_remove"] {
-	position: static !important; transform: none !important; inset: auto !important;
+	position: relative !important; z-index: 1; transform: none !important; inset: auto !important;
 	width: 18px !important; height: 18px !important; min-width: 18px !important; margin-left: 2px !important;
 	border-radius: 50% !important; corner-shape: round !important; flex: none !important; opacity: .72;
 }
