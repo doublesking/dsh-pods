@@ -209,23 +209,25 @@ window.__ModuleLoader__.load({
 			{ key: "dispatch", body: ASSETS["dispatch-body"], tail: ASSETS["dispatch-tail"], blink: null, pivot: "86.1% 60.12%" }
 		];
 
-		// 要隐藏或代理的原生元素按 data-slot 和结构认，不按 aria-label 文案认：dsh 跟随浏览器语言切换中英文，文案选择器在英文界面里匹配不上
+		// 只有这几处得认文案（dsh 没给别的标记），dsh 只有中、英两套文案，两种都列上
+		const TEXT = {
+			workspaceWrite: ["工作区内修改", "Workspace Write"],
+			openSidebar: ["打开侧边栏", "Open sidebar"],
+			moreActions: ["更多操作", "More actions"],
+			downloadLog: ["下载 Session 日志", "Download session log"],
+			settings: ["设置", "Settings"]
+		};
+		const anyLabel = (op, texts) => `:is(${texts.map((t) => `[aria-label${op}="${t}"]`).join(", ")})`;
+		// 其余要隐藏或代理的原生元素按 data-slot 和结构认，不按 aria-label 文案认：dsh 跟随浏览器语言切换中英文，文案选择器在英文界面里匹配不上
 		const NATIVE = {
 			crumbs: 'nav[class*="_crumbs"]',
 			panels: '[data-slot="sidebar"] nav[class*="_panelList"]',
 			turnNav: 'nav:has(> [class*="_scroller"])',
 			context: 'button[aria-haspopup="dialog"][aria-label*="%"]',
-			moreOps: 'button[aria-haspopup="menu"]:not(.cc-header-more)',
+			// 同一栏里还可能有「在应用中打开」等别的下拉按钮，只能按文案认出 Session 导出的「更多操作」
+			moreOps: `button${anyLabel("", TEXT.moreActions)}`,
 			railToggle: 'button:has(> [class*="_railMark"] .cc-pod-wrap)'
 		};
-		// 只有这两处得认文案（dsh 没给别的标记），dsh 只有中、英两套文案，两种都列上
-		const TEXT = {
-			workspaceWrite: ["工作区内修改", "Workspace Write"],
-			openSidebar: ["打开侧边栏", "Open sidebar"],
-			downloadLog: ["下载 Session 日志", "Download session log"],
-			settings: ["设置", "Settings"]
-		};
-		const anyLabel = (op, texts) => `:is(${texts.map((t) => `[aria-label${op}="${t}"]`).join(", ")})`;
 
 		const CSS = `
 /* 唯一入口：隐藏新建会话按钮与会话列表区（类名来自 ui-sidebar 的 CSS module，升级后需复核） */
