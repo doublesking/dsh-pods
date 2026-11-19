@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
 /*__THEME_POUR__*/
 		const themePour = createThemePour();
 /*__ATTACHMENT_KEEPER__*/
+/*__ACCOUNT_MENU__*/
 		// 输入框附件暂存：dsh 切换会话时会丢掉未发送的附件（草稿只存文字），Pod 记住用户加进来的文件，切回会话时重新加回
 		const attachmentKeeper = createAttachmentKeeper();
 		const SESSION_ATTR = "data-conversation-session";
@@ -1043,6 +1044,18 @@ ${RESPONSE_MD}[data-cc-typing]::after {
 	box-shadow: 0 6px 14px -8px rgba(47, 107, 255, .44), 0 1px 0 rgba(244, 242, 248, .12) inset;
 }
 .cc-me-name { font-size: 17px; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 头像 + 名字是账号菜单的入口：悬停和展开时和主题按钮同一套玻璃高亮 */
+.cc-me-btn {
+	display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; margin: 0 4px 0 -4px; padding: 4px 10px 4px 4px;
+	border: 1px solid transparent; border-radius: 999px; corner-shape: round; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+	transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.cc-me-btn:hover, .cc-me-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .62); border-color: rgba(47, 107, 255, .16); box-shadow: 0 2px 8px -4px rgba(47, 107, 255, .24); }
+[data-ds-dark-theme] .cc-me-btn:hover, [data-ds-dark-theme] .cc-me-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .08); border-color: rgba(129, 148, 255, .24); box-shadow: 0 2px 10px -4px rgba(129, 148, 255, .32); }
+.cc-me-btn:focus-visible { outline: 2px solid #4d6bfe; outline-offset: 2px; }
+.cc-menu-head { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 6px 10px 8px; }
+.cc-menu-head .cc-me-av { grid-row: 1 / 3; width: 34px; height: 34px; font-size: 12px; }
+.cc-menu-head b { font-weight: 600; font-size: 14px; }
 .cc-icon-btn { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid transparent; border-radius: 50%; corner-shape: round; background: transparent; color: var(--dsw-alias-label-secondary, #5d6480); cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s; }
 .cc-icon-btn:hover { background: rgba(255, 255, 255, .62); border-color: rgba(47, 107, 255, .16); box-shadow: 0 2px 8px -4px rgba(47, 107, 255, .24); }
 [data-ds-dark-theme] .cc-icon-btn:hover { background: rgba(255, 255, 255, .08); border-color: rgba(129, 148, 255, .24); box-shadow: 0 2px 10px -4px rgba(129, 148, 255, .32); }
@@ -1871,8 +1884,8 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			setMenuAnchor(menuStore.anchor === null ? target : null);
 		}
 
-		/** 下拉菜单：items 为 { label, hint?, disabled?, onSelect } 或 "sep"；align 为 "right" 时右对齐锚点。 */
-		function PopMenu({ anchor, onClose, items, align }) {
+		/** 下拉菜单：items 为 { label, hint?, disabled?, onSelect }、{ head: 元素 } 或 "sep"；align 为 "right" 时右对齐锚点，placement 为 "up" 时向上弹出。 */
+		function PopMenu({ anchor, onClose, items, align, placement }) {
 			const menuRef = useRef(null);
 			useEffect(() => {
 				if (anchor === null) return void 0;
@@ -1890,12 +1903,16 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			}, [anchor, onClose]);
 			if (anchor === null || !anchor.isConnected) return null;
 			const rect = anchor.getBoundingClientRect();
-			const style = align === "right" ? { right: window.innerWidth - rect.right, top: rect.bottom + 8 } : { left: rect.left, top: rect.bottom + 8 };
+			const style = placement === "up"
+				? { left: rect.left, bottom: window.innerHeight - rect.top + 8 }
+				: align === "right" ? { right: window.innerWidth - rect.right, top: rect.bottom + 8 } : { left: rect.left, top: rect.bottom + 8 };
 			// portal 里的 React 事件仍沿组件树冒泡到宿主按钮（品牌按钮的 onClick 会新建会话），必须在菜单根上拦住。
 			const stop = (event) => event.stopPropagation();
 			return ReactDOM.createPortal(h("div", { ref: menuRef, className: "cc-menu", role: "menu", style, onClick: stop, onPointerDown: stop, onKeyDown: stop },
 				items.map((item, index) => item === "sep"
 					? h("div", { key: `sep-${index}`, className: "cc-menu-sep", role: "separator" })
+					: item.head !== undefined
+					? h("div", { key: `head-${index}`, className: "cc-menu-head" }, item.head)
 					: h("button", {
 						key: item.label,
 						role: "menuitem",
@@ -2474,25 +2491,100 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 		const MOON_ICON = h("svg", { width: 17, height: 17, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinejoin: "round", "aria-hidden": true },
 			h("path", { d: "M16 12.2A6.5 6.5 0 0 1 7.8 4a6.5 6.5 0 1 0 8.2 8.2z" }));
 
-		/** 侧栏底部：头像 + 用户名 + 浅色/深色注水切换（跟着当前实际配色切到另一种；dsh 的「跟随系统」在设置里还能选回来）。 */
-		function SideFoot({ wide, theme, subscribeTheme }) {
+		/** 打开 dsh 设置后点进指定的设置页（导航行只有文字，中英文都认）。 */
+		function openSettingsSection(openSettings, labels) {
+			openSettings();
+			let tries = 0;
+			const pick = () => {
+				const row = [...document.querySelectorAll('[role="dialog"] nav button')].find((el) => labels.includes((el.textContent ?? "").trim()));
+				if (row !== undefined) row.click();
+				else if (++tries < 40) setTimeout(pick, 50);
+			};
+			setTimeout(pick, 0);
+		}
+
+		/** 探测 dsh-auth-gate：没装、超时或出错都按「没装」处理。 */
+		async function probeGate(signal) {
+			try {
+				const res = await fetch(GATE_STATUS_PATH, { credentials: "same-origin", headers: { Accept: "application/json" }, signal });
+				return parseGateStatus(res.headers.get("content-type"), await res.text());
+			} catch {
+				return parseGateStatus(null, "");
+			}
+		}
+
+		/** 走插件原生的登出：POST 表单，和它在设置页里的「退出登录」按钮一样。 */
+		function submitGateLogout() {
+			const form = document.createElement("form");
+			form.method = "post";
+			form.action = GATE_LOGOUT_URL;
+			form.style.display = "none";
+			document.body.append(form);
+			form.submit();
+		}
+
+		const GATE_PROBE_MS = 4000;
+
+		/** 侧栏底部：头像 + 用户名（点开账号菜单）+ 浅色/深色注水切换（跟着当前实际配色切到另一种；dsh 的「跟随系统」在设置里还能选回来）。 */
+		function SideFoot({ wide, theme, subscribeTheme, openSettings }) {
 			const scheme = useSyncExternalStore(subscribeTheme, () => theme.getTheme().active.colorScheme);
 			const themeBtnRef = useRef(null);
+			const [menuAnchor, setMenuAnchor] = useState(null);
+			const [gate, setGate] = useState(null);
+			useEffect(() => {
+				if (menuAnchor === null) return void 0;
+				let open = true;
+				const controller = new AbortController();
+				const timer = setTimeout(() => controller.abort(), GATE_PROBE_MS);
+				setGate(null);
+				probeGate(controller.signal).then((next) => {
+					if (open) setGate(next);
+				});
+				return () => {
+					open = false;
+					clearTimeout(timer);
+					controller.abort();
+				};
+			}, [menuAnchor]);
 			if (wide === false) return null;
 			const dark = scheme === "dark";
 			const label = dark ? "切换到浅色" : "切换到深色";
-			const onToggleTheme = () => {
+			const toggleTheme = (originEl) => {
 				const nextScheme = dark ? "light" : "dark";
 				themePour.pour({
-					originEl: themeBtnRef.current,
+					originEl,
 					direction: nextScheme,
 					applyTheme: () => theme.setTheme(nextScheme)
 				});
 			};
+			const actions = {
+				theme: () => toggleTheme(themeBtnRef.current),
+				settings: () => openSettings?.(),
+				password: () => openSettingsSection(openSettings, GATE_ACCOUNT_SECTION),
+				logout: submitGateLogout
+			};
+			const subtitle = accountSubtitle(gate);
+			const head = {
+				head: [
+					h("span", { key: "av", className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
+					h("b", { key: "name" }, OWNER.name),
+					h("small", { key: "sub" }, subtitle || "\u00a0")
+				]
+			};
+			const items = [head, "sep", ...accountMenuItems({ dark, gate }).map((item) => item === "sep" ? item : { ...item, onSelect: actions[item.id] })];
 			return h("div", { className: "cc-foot" },
-				h("span", { className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
-				h("span", { className: "cc-me-name" }, OWNER.name),
-				h("button", { ref: themeBtnRef, type: "button", className: "cc-icon-btn", "aria-label": label, title: label, onClick: onToggleTheme }, dark ? MOON_ICON : SUN_ICON));
+				h("button", {
+					type: "button",
+					className: "cc-me-btn",
+					"aria-haspopup": "menu",
+					"aria-expanded": menuAnchor !== null,
+					title: "账号与设置",
+					onClick: (event) => setMenuAnchor(menuAnchor === null ? event.currentTarget : null)
+				},
+					h("span", { className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
+					h("span", { className: "cc-me-name" }, OWNER.name)),
+				h("button", { ref: themeBtnRef, type: "button", className: "cc-icon-btn", "aria-label": label, title: label, onClick: () => toggleTheme(themeBtnRef.current) }, dark ? MOON_ICON : SUN_ICON),
+				h(PopMenu, { anchor: menuAnchor, onClose: () => setMenuAnchor(null), items, placement: "up" }));
 		}
 
 		/** 会话头部：头像 + 名称 + 一行状态（运行中几个 Worker / 主会话说明）。 */
@@ -3763,7 +3855,11 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register({
 				name: "sidebar.footer.action",
 				id: "pod-side-foot",
-				inject: () => ({ theme: ctx.theme, subscribeTheme })
+				inject: () => ({
+					theme: ctx.theme,
+					subscribeTheme,
+					openSettings: () => proxyMenuItem(document.querySelector('[data-slot="settings.launcher"] button[aria-haspopup="menu"]'), TEXT.settings)
+				})
 			}, SideFoot));
 			// 单一插槽里 priority 最低者渲染：原生工作区树是 0，这里用 -10 把它遮住
 			ctx.slots.inject("sidebar.workspaces", () => ctx.slots.register({ name: "sidebar.workspaces", priority: -10, inject: moduleActions }, ModuleList));
