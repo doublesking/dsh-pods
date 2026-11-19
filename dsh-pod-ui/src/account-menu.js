@@ -38,20 +38,30 @@ export function themeChoice(id, skin) {
 	return { dark: false, skin: id === "theme-classic" ? "classic" : "glow" };
 }
 
+const THEME_LABELS = { "glow-light": "Glow 浅色", classic: "经典白", "glow-dark": "Glow 深色" };
+
+/** 「主题」子菜单：返回 + 三选一（checked 标出当前那个）。 */
+export function themeMenuItems({ dark, skin }) {
+	const current = activeTheme(dark, skin);
+	return [
+		{ id: "back", label: "返回", keepOpen: true },
+		"sep",
+		{ id: "theme-glow-light", label: THEME_LABELS["glow-light"], checked: current === "glow-light" },
+		{ id: "theme-classic", label: THEME_LABELS.classic, hint: "Glow 之前的白天主题", checked: current === "classic" },
+		{ id: "theme-glow-dark", label: THEME_LABELS["glow-dark"], checked: current === "glow-dark" }
+	];
+}
+
 /**
- * 菜单项：{ id, label, hint?, disabled?, checked? } 或 "sep"。gate 为 null 表示还在探测。
- * 主题三选一（checked 标出当前那个）；改密码在插件没装时置灰并说明原因；退出登录只在插件装了且已登录时出现。
+ * 主菜单项：{ id, label, hint?, disabled?, submenu?, keepOpen? } 或 "sep"。gate 为 null 表示还在探测。
+ * 「主题」点开是子菜单；改密码在插件没装时置灰并说明原因；退出登录只在插件装了且已登录时出现。
  */
 export function accountMenuItems({ dark, skin, gate }) {
 	const checking = gate === null;
 	const ready = gate !== null && gate.installed && gate.authenticated;
 	const passwordHint = checking ? "正在检查登录插件…" : ready ? "dsh-auth-gate · 账号安全" : "需要先启用登录插件";
-	const current = activeTheme(dark, skin);
 	const items = [
-		{ id: "theme-glow-light", label: "Glow 浅色", checked: current === "glow-light" },
-		{ id: "theme-classic", label: "经典白", hint: "Glow 之前的白天主题", checked: current === "classic" },
-		{ id: "theme-glow-dark", label: "Glow 深色", checked: current === "glow-dark" },
-		"sep",
+		{ id: "theme", label: "主题", hint: THEME_LABELS[activeTheme(dark, skin)], submenu: true, keepOpen: true },
 		{ id: "settings", label: "设置", hint: "模型、插件、语言等" },
 		"sep",
 		{ id: "password", label: "修改密码", hint: passwordHint, disabled: !ready }

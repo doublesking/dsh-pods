@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accountMenuItems, accountSubtitle, activeTheme, normalizeSkin, parseGateStatus, themeChoice } from "../src/account-menu.js";
+import { accountMenuItems, accountSubtitle, activeTheme, normalizeSkin, parseGateStatus, themeChoice, themeMenuItems } from "../src/account-menu.js";
 
 const ids = (items) => items.map((item) => (item === "sep" ? "sep" : item.id));
 
@@ -23,7 +23,7 @@ test("parseGateStatus: plugin status with and without a name", () => {
 
 test("accountMenuItems: password disabled and no sign out without the plugin", () => {
 	const items = accountMenuItems({ dark: false, gate: { installed: false, authenticated: false, name: null } });
-	assert.deepEqual(ids(items), ["theme-glow-light", "theme-classic", "theme-glow-dark", "sep", "settings", "sep", "password"]);
+	assert.deepEqual(ids(items), ["theme", "settings", "sep", "password"]);
 	const password = items.find((item) => item.id === "password");
 	assert.equal(password.disabled, true);
 	assert.equal(password.hint, "需要先启用登录插件");
@@ -37,12 +37,23 @@ test("accountMenuItems: while checking, password is disabled with a checking hin
 
 test("accountMenuItems: signed in through the plugin enables password and adds sign out", () => {
 	const items = accountMenuItems({ dark: true, gate: { installed: true, authenticated: true, name: "doubles" } });
-	assert.deepEqual(ids(items), ["theme-glow-light", "theme-classic", "theme-glow-dark", "sep", "settings", "sep", "password", "logout"]);
+	assert.deepEqual(ids(items), ["theme", "settings", "sep", "password", "logout"]);
 	assert.equal(items.find((item) => item.id === "password").disabled, false);
 });
 
-test("accountMenuItems: exactly one theme is checked, matching scheme and skin", () => {
-	const checked = (dark, skin) => accountMenuItems({ dark, skin, gate: null }).filter((item) => item !== "sep" && item.checked === true).map((item) => item.id);
+test("accountMenuItems: the theme entry opens a submenu and names the current theme", () => {
+	const theme = (dark, skin) => accountMenuItems({ dark, skin, gate: null }).find((item) => item.id === "theme");
+	assert.equal(theme(false, "glow").submenu, true);
+	assert.equal(theme(false, "glow").keepOpen, true);
+	assert.equal(theme(false, "glow").hint, "Glow 浅色");
+	assert.equal(theme(false, "classic").hint, "经典白");
+	assert.equal(theme(true, "classic").hint, "Glow 深色");
+});
+
+test("themeMenuItems: back first, then exactly one checked theme", () => {
+	assert.deepEqual(ids(themeMenuItems({ dark: false, skin: "glow" })), ["back", "sep", "theme-glow-light", "theme-classic", "theme-glow-dark"]);
+	assert.equal(themeMenuItems({ dark: false, skin: "glow" })[0].keepOpen, true);
+	const checked = (dark, skin) => themeMenuItems({ dark, skin }).filter((item) => item !== "sep" && item.checked === true).map((item) => item.id);
 	assert.deepEqual(checked(false, "glow"), ["theme-glow-light"]);
 	assert.deepEqual(checked(false, "classic"), ["theme-classic"]);
 	assert.deepEqual(checked(true, "classic"), ["theme-glow-dark"]);

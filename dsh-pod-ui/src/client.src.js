@@ -617,6 +617,9 @@ input, textarea, select, [contenteditable]:not([contenteditable="false"]) { care
 .cc-menu button.cc-menu-radio { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; align-items: center; }
 .cc-menu-radio .cc-check { grid-row: 1 / 3; opacity: 0; color: var(--cc-accent, #2F6BFF); }
 .cc-menu-radio[aria-checked="true"] .cc-check { opacity: 1; }
+/* 带子菜单的项（主题）：右边一个箭头，说明当前选的是哪个 */
+.cc-menu button.cc-menu-sub { display: grid; grid-template-columns: minmax(0, 1fr) 14px; column-gap: 8px; align-items: center; }
+.cc-menu-sub .cc-chevron { grid-column: 2; grid-row: 1 / 3; opacity: .55; }
 .cc-header-more {
 	display: inline-grid; place-items: center; padding: 0; border: 0; cursor: pointer;
 	color: var(--dsw-alias-label-secondary, #5d6480);
@@ -1954,6 +1957,7 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 			setMenuAnchor(menuStore.anchor === null ? target : null);
 		}
 
+		const CHEVRON_ICON = h("svg", { className: "cc-chevron", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M6 3.5l4.5 4.5L6 12.5" }));
 		const CHECK_ICON = h("svg", { className: "cc-check", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M3.5 8.5l3 3 6-7" }));
 		/** 下拉菜单：items 为 { label, hint?, disabled?, checked?, onSelect }（带 checked 的是单选项）、{ head: 元素 } 或 "sep"；align 为 "right" 时右对齐锚点，placement 为 "up" 时向上弹出。 */
 		function PopMenu({ anchor, onClose, items, align, placement }) {
@@ -1988,13 +1992,14 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 						key: item.label,
 						role: item.checked === undefined ? "menuitem" : "menuitemradio",
 						"aria-checked": item.checked === undefined ? undefined : item.checked,
-						className: item.icon ? "cc-menu-iconic" : item.checked !== undefined ? "cc-menu-radio" : undefined,
+						className: item.icon ? "cc-menu-iconic" : item.checked !== undefined ? "cc-menu-radio" : item.submenu ? "cc-menu-sub" : undefined,
+						"aria-haspopup": item.submenu ? "menu" : undefined,
 						disabled: item.disabled === true,
 						onClick: () => {
-							onClose();
+							if (item.keepOpen !== true) onClose();
 							item.onSelect();
 						}
-					}, item.icon ?? (item.checked !== undefined ? CHECK_ICON : null), h("span", null, item.label), item.hint ? h("small", null, item.hint) : null))), document.body);
+					}, item.icon ?? (item.checked !== undefined ? CHECK_ICON : null), h("span", null, item.label), item.hint ? h("small", null, item.hint) : null, item.submenu ? CHEVRON_ICON : null))), document.body);
 		}
 
 		/** 代理点击：打开一个被隐藏的原生菜单按钮，再点其中以 text 开头的菜单项（dsh 没有公开对应接口时用）。 */
@@ -2603,6 +2608,7 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 			const skin = useSyncExternalStore(skinStore.subscribe, skinStore.get);
 			const themeBtnRef = useRef(null);
 			const [menuAnchor, setMenuAnchor] = useState(null);
+			const [menuView, setMenuView] = useState("main");
 			const [gate, setGate] = useState(null);
 			useEffect(() => {
 				if (menuAnchor === null) return void 0;
@@ -2644,6 +2650,8 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 				});
 			};
 			const actions = {
+				theme: () => setMenuView("theme"),
+				back: () => setMenuView("main"),
 				settings: () => openSettings?.(),
 				password: () => openSettingsSection(openSettings, GATE_ACCOUNT_SECTION),
 				logout: submitGateLogout
@@ -2656,7 +2664,8 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 					h("small", { key: "sub" }, subtitle || "\u00a0")
 				]
 			};
-			const items = [head, "sep", ...accountMenuItems({ dark, skin, gate }).map((item) => item === "sep" ? item : { ...item, onSelect: item.id.startsWith("theme-") ? () => pickTheme(item.id) : actions[item.id] })];
+			const listed = menuView === "theme" ? themeMenuItems({ dark, skin }) : accountMenuItems({ dark, skin, gate });
+			const items = [head, "sep", ...listed.map((item) => item === "sep" ? item : { ...item, onSelect: item.id.startsWith("theme-") ? () => pickTheme(item.id) : actions[item.id] })];
 			return h("div", { className: "cc-foot" },
 				h("button", {
 					type: "button",
@@ -2664,7 +2673,10 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 					"aria-haspopup": "menu",
 					"aria-expanded": menuAnchor !== null,
 					title: "账号与设置",
-					onClick: (event) => setMenuAnchor(menuAnchor === null ? event.currentTarget : null)
+					onClick: (event) => {
+						setMenuView("main");
+						setMenuAnchor(menuAnchor === null ? event.currentTarget : null);
+					}
 				},
 					h("span", { className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
 					h("span", { className: "cc-me-name" }, OWNER.name)),

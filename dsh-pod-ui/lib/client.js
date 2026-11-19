@@ -815,20 +815,30 @@ function themeChoice(id, skin) {
 	return { dark: false, skin: id === "theme-classic" ? "classic" : "glow" };
 }
 
+const THEME_LABELS = { "glow-light": "Glow 浅色", classic: "经典白", "glow-dark": "Glow 深色" };
+
+/** 「主题」子菜单：返回 + 三选一（checked 标出当前那个）。 */
+function themeMenuItems({ dark, skin }) {
+	const current = activeTheme(dark, skin);
+	return [
+		{ id: "back", label: "返回", keepOpen: true },
+		"sep",
+		{ id: "theme-glow-light", label: THEME_LABELS["glow-light"], checked: current === "glow-light" },
+		{ id: "theme-classic", label: THEME_LABELS.classic, hint: "Glow 之前的白天主题", checked: current === "classic" },
+		{ id: "theme-glow-dark", label: THEME_LABELS["glow-dark"], checked: current === "glow-dark" }
+	];
+}
+
 /**
- * 菜单项：{ id, label, hint?, disabled?, checked? } 或 "sep"。gate 为 null 表示还在探测。
- * 主题三选一（checked 标出当前那个）；改密码在插件没装时置灰并说明原因；退出登录只在插件装了且已登录时出现。
+ * 主菜单项：{ id, label, hint?, disabled?, submenu?, keepOpen? } 或 "sep"。gate 为 null 表示还在探测。
+ * 「主题」点开是子菜单；改密码在插件没装时置灰并说明原因；退出登录只在插件装了且已登录时出现。
  */
 function accountMenuItems({ dark, skin, gate }) {
 	const checking = gate === null;
 	const ready = gate !== null && gate.installed && gate.authenticated;
 	const passwordHint = checking ? "正在检查登录插件…" : ready ? "dsh-auth-gate · 账号安全" : "需要先启用登录插件";
-	const current = activeTheme(dark, skin);
 	const items = [
-		{ id: "theme-glow-light", label: "Glow 浅色", checked: current === "glow-light" },
-		{ id: "theme-classic", label: "经典白", hint: "Glow 之前的白天主题", checked: current === "classic" },
-		{ id: "theme-glow-dark", label: "Glow 深色", checked: current === "glow-dark" },
-		"sep",
+		{ id: "theme", label: "主题", hint: THEME_LABELS[activeTheme(dark, skin)], submenu: true, keepOpen: true },
 		{ id: "settings", label: "设置", hint: "模型、插件、语言等" },
 		"sep",
 		{ id: "password", label: "修改密码", hint: passwordHint, disabled: !ready }
@@ -1447,6 +1457,9 @@ input, textarea, select, [contenteditable]:not([contenteditable="false"]) { care
 .cc-menu button.cc-menu-radio { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; align-items: center; }
 .cc-menu-radio .cc-check { grid-row: 1 / 3; opacity: 0; color: var(--cc-accent, #2F6BFF); }
 .cc-menu-radio[aria-checked="true"] .cc-check { opacity: 1; }
+/* 带子菜单的项（主题）：右边一个箭头，说明当前选的是哪个 */
+.cc-menu button.cc-menu-sub { display: grid; grid-template-columns: minmax(0, 1fr) 14px; column-gap: 8px; align-items: center; }
+.cc-menu-sub .cc-chevron { grid-column: 2; grid-row: 1 / 3; opacity: .55; }
 .cc-header-more {
 	display: inline-grid; place-items: center; padding: 0; border: 0; cursor: pointer;
 	color: var(--dsw-alias-label-secondary, #5d6480);
@@ -2784,6 +2797,7 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 			setMenuAnchor(menuStore.anchor === null ? target : null);
 		}
 
+		const CHEVRON_ICON = h("svg", { className: "cc-chevron", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M6 3.5l4.5 4.5L6 12.5" }));
 		const CHECK_ICON = h("svg", { className: "cc-check", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M3.5 8.5l3 3 6-7" }));
 		/** 下拉菜单：items 为 { label, hint?, disabled?, checked?, onSelect }（带 checked 的是单选项）、{ head: 元素 } 或 "sep"；align 为 "right" 时右对齐锚点，placement 为 "up" 时向上弹出。 */
 		function PopMenu({ anchor, onClose, items, align, placement }) {
@@ -2818,13 +2832,14 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 						key: item.label,
 						role: item.checked === undefined ? "menuitem" : "menuitemradio",
 						"aria-checked": item.checked === undefined ? undefined : item.checked,
-						className: item.icon ? "cc-menu-iconic" : item.checked !== undefined ? "cc-menu-radio" : undefined,
+						className: item.icon ? "cc-menu-iconic" : item.checked !== undefined ? "cc-menu-radio" : item.submenu ? "cc-menu-sub" : undefined,
+						"aria-haspopup": item.submenu ? "menu" : undefined,
 						disabled: item.disabled === true,
 						onClick: () => {
-							onClose();
+							if (item.keepOpen !== true) onClose();
 							item.onSelect();
 						}
-					}, item.icon ?? (item.checked !== undefined ? CHECK_ICON : null), h("span", null, item.label), item.hint ? h("small", null, item.hint) : null))), document.body);
+					}, item.icon ?? (item.checked !== undefined ? CHECK_ICON : null), h("span", null, item.label), item.hint ? h("small", null, item.hint) : null, item.submenu ? CHEVRON_ICON : null))), document.body);
 		}
 
 		/** 代理点击：打开一个被隐藏的原生菜单按钮，再点其中以 text 开头的菜单项（dsh 没有公开对应接口时用）。 */
@@ -3433,6 +3448,7 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 			const skin = useSyncExternalStore(skinStore.subscribe, skinStore.get);
 			const themeBtnRef = useRef(null);
 			const [menuAnchor, setMenuAnchor] = useState(null);
+			const [menuView, setMenuView] = useState("main");
 			const [gate, setGate] = useState(null);
 			useEffect(() => {
 				if (menuAnchor === null) return void 0;
@@ -3474,6 +3490,8 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 				});
 			};
 			const actions = {
+				theme: () => setMenuView("theme"),
+				back: () => setMenuView("main"),
 				settings: () => openSettings?.(),
 				password: () => openSettingsSection(openSettings, GATE_ACCOUNT_SECTION),
 				logout: submitGateLogout
@@ -3486,7 +3504,8 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 					h("small", { key: "sub" }, subtitle || "\u00a0")
 				]
 			};
-			const items = [head, "sep", ...accountMenuItems({ dark, skin, gate }).map((item) => item === "sep" ? item : { ...item, onSelect: item.id.startsWith("theme-") ? () => pickTheme(item.id) : actions[item.id] })];
+			const listed = menuView === "theme" ? themeMenuItems({ dark, skin }) : accountMenuItems({ dark, skin, gate });
+			const items = [head, "sep", ...listed.map((item) => item === "sep" ? item : { ...item, onSelect: item.id.startsWith("theme-") ? () => pickTheme(item.id) : actions[item.id] })];
 			return h("div", { className: "cc-foot" },
 				h("button", {
 					type: "button",
@@ -3494,7 +3513,10 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 					"aria-haspopup": "menu",
 					"aria-expanded": menuAnchor !== null,
 					title: "账号与设置",
-					onClick: (event) => setMenuAnchor(menuAnchor === null ? event.currentTarget : null)
+					onClick: (event) => {
+						setMenuView("main");
+						setMenuAnchor(menuAnchor === null ? event.currentTarget : null);
+					}
 				},
 					h("span", { className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
 					h("span", { className: "cc-me-name" }, OWNER.name)),
