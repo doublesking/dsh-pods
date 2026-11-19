@@ -177,3 +177,24 @@ export function ownerIdentity(profileName, gate) {
 	if (login !== "") return { name: login, initials: initialsOf(login) };
 	return DEFAULT_OWNER;
 }
+
+/**
+ * 阅读页里的切换：在同一个列表（账本新→旧、记忆按菜单顺序）里找前后两篇。
+ * 账本左边是前一天（更早）、右边是后一天；记忆左边上一篇、右边下一篇。到头的那边为 null。
+ */
+export function readerNav(kind, files, path) {
+	const list = files ?? [];
+	const index = list.findIndex((file) => file.path === path);
+	if (index < 0) return { position: 0, total: list.length, prev: null, next: null, prevLabel: "", nextLabel: "" };
+	const ledger = kind === "ledger";
+	const prev = (ledger ? list[index + 1] : list[index - 1]) ?? null;
+	const next = (ledger ? list[index - 1] : list[index + 1]) ?? null;
+	return {
+		position: ledger ? list.length - index : index + 1,
+		total: list.length,
+		prev,
+		next,
+		prevLabel: ledger ? "前一天" : "上一篇",
+		nextLabel: ledger ? "后一天" : "下一篇"
+	};
+}

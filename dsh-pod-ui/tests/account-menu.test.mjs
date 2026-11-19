@@ -10,6 +10,7 @@ import {
 	parseGateStatus,
 	pickLedgerDays,
 	pickRecentMemories,
+	readerNav,
 	skinOfChoice,
 	themeMenuItems
 } from "../src/account-menu.js";
@@ -152,4 +153,18 @@ test("ownerIdentity: settings name beats the login name, which beats the default
 	assert.deepEqual(ownerIdentity("", signedIn), { name: "alice", initials: "AL" });
 	assert.deepEqual(ownerIdentity("", { installed: true, authenticated: false, name: "alice" }), { name: "Doubles", initials: "DS" });
 	assert.deepEqual(ownerIdentity("", null), { name: "Doubles", initials: "DS" });
+});
+
+test("readerNav: ledger steps by day, memory by list order, ends are null", () => {
+	const days = [{ path: "d19", label: "19" }, { path: "d18", label: "18" }, { path: "d17", label: "17" }];
+	const mid = readerNav("ledger", days, "d18");
+	assert.deepEqual([mid.prev.path, mid.next.path, mid.position, mid.total, mid.prevLabel, mid.nextLabel], ["d17", "d19", 2, 3, "前一天", "后一天"]);
+	const newest = readerNav("ledger", days, "d19");
+	assert.equal(newest.next, null);
+	assert.equal(newest.position, 3);
+	assert.equal(readerNav("ledger", days, "d17").prev, null);
+	const mem = readerNav("memory", days, "d19");
+	assert.deepEqual([mem.prev, mem.next.path, mem.position, mem.prevLabel], [null, "d18", 1, "上一篇"]);
+	assert.deepEqual(readerNav("memory", days, "missing"), { position: 0, total: 3, prev: null, next: null, prevLabel: "", nextLabel: "" });
+	assert.equal(readerNav("memory", undefined, "x").total, 0);
 });
