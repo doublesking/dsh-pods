@@ -14,6 +14,35 @@ window.__ModuleLoader__.load({
 		const themePour = createThemePour();
 /*__ATTACHMENT_KEEPER__*/
 /*__ACCOUNT_MENU__*/
+		// 浅色皮肤（glow / classic）存在本机，挂在 <html data-cc-skin> 上；只有经典白需要这个属性
+		const SKIN_KEY = "cc-skin";
+		const skinStore = (() => {
+			const listeners = new Set();
+			let value = "glow";
+			try {
+				value = normalizeSkin(localStorage.getItem(SKIN_KEY));
+			} catch {}
+			const paint = () => {
+				if (value === "classic") document.documentElement.setAttribute("data-cc-skin", "classic");
+				else document.documentElement.removeAttribute("data-cc-skin");
+			};
+			return {
+				get: () => value,
+				set: (next) => {
+					value = normalizeSkin(next);
+					try {
+						localStorage.setItem(SKIN_KEY, value);
+					} catch {}
+					paint();
+					for (const listener of listeners) listener();
+				},
+				subscribe: (listener) => {
+					listeners.add(listener);
+					return () => listeners.delete(listener);
+				},
+				paint
+			};
+		})();
 		// 输入框附件暂存：dsh 切换会话时会丢掉未发送的附件（草稿只存文字），Pod 记住用户加进来的文件，切回会话时重新加回
 		const attachmentKeeper = createAttachmentKeeper();
 		const SESSION_ATTR = "data-conversation-session";
@@ -584,6 +613,10 @@ input, textarea, select, [contenteditable]:not([contenteditable="false"]) { care
 .cc-menu button.cc-menu-iconic { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 10px; align-items: center; }
 .cc-menu-iconic .cc-av { grid-row: 1 / 3; width: 28px; height: 28px; }
 .cc-menu-sep { height: 1px; margin: 4px 6px; background: var(--dsw-alias-border-l3, #e6e8f0); }
+/* 单选项（主题）：左边一列放对勾，选中的那项显示 */
+.cc-menu button.cc-menu-radio { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; align-items: center; }
+.cc-menu-radio .cc-check { grid-row: 1 / 3; opacity: 0; color: var(--cc-accent, #2F6BFF); }
+.cc-menu-radio[aria-checked="true"] .cc-check { opacity: 1; }
 .cc-header-more {
 	display: inline-grid; place-items: center; padding: 0; border: 0; cursor: pointer;
 	color: var(--dsw-alias-label-secondary, #5d6480);
@@ -1441,6 +1474,43 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 @media (prefers-reduced-motion: reduce) {
 	.cc-fish *, .cc-xpr *, .cc-pod *, .cc-av *, .cc-av::after, .cc-bubble, .cc-bubble *, .cc-unread, .cc-menu, [data-chat-flow]::after, [data-cc-enter], [data-cc-revealing] > * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+/* 经典白：Glow 之前的 dsh 原生白天配色（数值取自 dsh 自带的浅色主题）。只在浅色下生效，深色仍是 Glow 深色；
+   布局、字体和 Pod 的功能都不变，只去掉暖灰底色、微光、磨砂和彩色描边 */
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) {
+	--dsw-alias-bg-base: #fff; --dsw-alias-bg-layer-1: #fff; --dsw-alias-bg-layer-2: #fff; --dsw-alias-bg-layer-3: #fff;
+	--dsw-alias-bg-module-platform: #f5f6f7; --dsw-alias-interactive-bg-hover: #2631480f; --dsw-alias-interactive-bg-active: #2631481a;
+	--dsw-alias-border-l3: #0000001f; --dsw-alias-border-l4: #00000029;
+	--dsw-alias-label-primary: #0f1115; --dsw-alias-label-secondary: #61666b; --dsw-alias-label-tertiary: #81858c;
+	--cc-accent: #4d6bfe;
+	background-color: #fff !important;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-slot="root"] > [class*="_frame"] { background-color: #fff !important; background-image: none !important; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [class*="_header"]:has(> [data-slot="conversation.session.header"]) { border-bottom-color: #0000000f; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-slot="sidebar"] > [class*="_root"] {
+	background-color: #f9fafb !important; background-image: none !important; backdrop-filter: none; -webkit-backdrop-filter: none;
+	border-right: 1px solid #0000000f !important; box-shadow: none;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-slot="sidebar-right"] > * { background-color: #fff !important; backdrop-filter: none; -webkit-backdrop-filter: none; border-left-color: #0000000f; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-card], html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-card]:focus-within {
+	background: #fff !important; backdrop-filter: none; -webkit-backdrop-filter: none;
+	border: 1px solid #0000001f !important; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .06), 0 6px 18px -10px rgba(0, 0, 0, .14) !important;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-menu,
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-overlay] :is([role="listbox"], [role="menu"], [class*="_menu"], [class*="_panel"], [class*="_dialog"]) {
+	background: #fff !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+	border: 1px solid #0000001f !important; box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .22) !important;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-overlay] [class*="_menu"] :is([role="listbox"], [role="menu"], [class*="_viewport"]) { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) ${USER_BUBBLE} { background: #f3f4f6 !important; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid transparent !important; box-shadow: none !important; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) ${RESPONSE_MD} > :not(hr, h1, h2, h3, h4, h5, h6) { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid #0000001a; box-shadow: none; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) ${RESPONSE_MD} > :not(hr, h1, h2, h3, h4, h5, h6):hover { border-color: #00000029; box-shadow: none; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"],
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-message-attachments] [class*="_fileCard"] {
+	background: #f5f6f7 !important; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid #0000001a !important; box-shadow: none !important;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-message-attachments] button[data-variant] { border-color: #0000001a !important; box-shadow: none !important; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-av { background: #f5f6f7; border-color: #0000001a; box-shadow: none; color: #0f1115; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn[aria-expanded="true"], html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-icon-btn:hover { background: #2631480f; border-color: transparent; box-shadow: none; }
 `;
 
 		/** Parse a summary timestamp (number or ISO string) into epoch ms, or NaN. */
@@ -1884,7 +1954,8 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			setMenuAnchor(menuStore.anchor === null ? target : null);
 		}
 
-		/** 下拉菜单：items 为 { label, hint?, disabled?, onSelect }、{ head: 元素 } 或 "sep"；align 为 "right" 时右对齐锚点，placement 为 "up" 时向上弹出。 */
+		const CHECK_ICON = h("svg", { className: "cc-check", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M3.5 8.5l3 3 6-7" }));
+		/** 下拉菜单：items 为 { label, hint?, disabled?, checked?, onSelect }（带 checked 的是单选项）、{ head: 元素 } 或 "sep"；align 为 "right" 时右对齐锚点，placement 为 "up" 时向上弹出。 */
 		function PopMenu({ anchor, onClose, items, align, placement }) {
 			const menuRef = useRef(null);
 			useEffect(() => {
@@ -1915,14 +1986,15 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 					? h("div", { key: `head-${index}`, className: "cc-menu-head" }, item.head)
 					: h("button", {
 						key: item.label,
-						role: "menuitem",
-						className: item.icon ? "cc-menu-iconic" : undefined,
+						role: item.checked === undefined ? "menuitem" : "menuitemradio",
+						"aria-checked": item.checked === undefined ? undefined : item.checked,
+						className: item.icon ? "cc-menu-iconic" : item.checked !== undefined ? "cc-menu-radio" : undefined,
 						disabled: item.disabled === true,
 						onClick: () => {
 							onClose();
 							item.onSelect();
 						}
-					}, item.icon ?? null, h("span", null, item.label), item.hint ? h("small", null, item.hint) : null))), document.body);
+					}, item.icon ?? (item.checked !== undefined ? CHECK_ICON : null), h("span", null, item.label), item.hint ? h("small", null, item.hint) : null))), document.body);
 		}
 
 		/** 代理点击：打开一个被隐藏的原生菜单按钮，再点其中以 text 开头的菜单项（dsh 没有公开对应接口时用）。 */
@@ -2528,6 +2600,7 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 		/** 侧栏底部：头像 + 用户名（点开账号菜单）+ 浅色/深色注水切换（跟着当前实际配色切到另一种；dsh 的「跟随系统」在设置里还能选回来）。 */
 		function SideFoot({ wide, theme, subscribeTheme, openSettings }) {
 			const scheme = useSyncExternalStore(subscribeTheme, () => theme.getTheme().active.colorScheme);
+			const skin = useSyncExternalStore(skinStore.subscribe, skinStore.get);
 			const themeBtnRef = useRef(null);
 			const [menuAnchor, setMenuAnchor] = useState(null);
 			const [gate, setGate] = useState(null);
@@ -2557,8 +2630,20 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 					applyTheme: () => theme.setTheme(nextScheme)
 				});
 			};
+			// 主题三选一：配色变了就注水切换；只换浅色皮肤（Glow 浅色 ↔ 经典白）也用同一个注水动画
+			const pickTheme = (id) => {
+				const next = themeChoice(id, skin);
+				if (next.dark === dark && next.skin === skin) return;
+				themePour.pour({
+					originEl: themeBtnRef.current,
+					direction: next.dark ? "dark" : "light",
+					applyTheme: () => {
+						skinStore.set(next.skin);
+						if (next.dark !== dark) theme.setTheme(next.dark ? "dark" : "light");
+					}
+				});
+			};
 			const actions = {
-				theme: () => toggleTheme(themeBtnRef.current),
 				settings: () => openSettings?.(),
 				password: () => openSettingsSection(openSettings, GATE_ACCOUNT_SECTION),
 				logout: submitGateLogout
@@ -2571,7 +2656,7 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 					h("small", { key: "sub" }, subtitle || "\u00a0")
 				]
 			};
-			const items = [head, "sep", ...accountMenuItems({ dark, gate }).map((item) => item === "sep" ? item : { ...item, onSelect: actions[item.id] })];
+			const items = [head, "sep", ...accountMenuItems({ dark, skin, gate }).map((item) => item === "sep" ? item : { ...item, onSelect: item.id.startsWith("theme-") ? () => pickTheme(item.id) : actions[item.id] })];
 			return h("div", { className: "cc-foot" },
 				h("button", {
 					type: "button",
@@ -3689,6 +3774,10 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 				document.head.appendChild(tag);
 				return () => tag.remove();
 			}, "pod-ui: styles");
+			ctx.effect(() => {
+				skinStore.paint();
+				return () => document.documentElement.removeAttribute("data-cc-skin");
+			}, "pod-ui: light skin");
 			ctx.effect(startResponseReveal, "pod-ui: response reveal");
 			ctx.effect(startKeyboardFit, "pod-ui: keyboard fit");
 			ctx.effect(startAttachmentKeeper, "pod-ui: keep composer attachments");
