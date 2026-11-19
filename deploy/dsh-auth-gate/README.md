@@ -4,7 +4,7 @@
 
 ## 补丁范围
 
-补丁只改**外观和文案**，不碰认证逻辑：
+补丁主要改**外观和文案**，认证逻辑只改了密码最短长度这一处（见表格下方说明）：
 
 | 文件 | 改动 |
 |---|---|
@@ -14,7 +14,14 @@
 | `lib/host/shared/login-page/passkey-only-login-page.js` | 仅通行密钥模式的文案 |
 | `lib/host/features/password/ui/login-failure-pages.js` | 用户名或密码错误、验证码错误、限速锁定的提示文案 |
 | `lib/host/features/password/model/login-notice.js` | 改密后回到登录页的提示文案 |
-| `lib/host/features/bootstrap/model/setup-page.js` | 首次设置向导的文案 |
+| `lib/host/features/bootstrap/model/setup-page.js` | 首次设置向导的文案；不再显示底部的启动配置摘要（模式、用户文件、Cookie Secure、会话有效期） |
+| `lib/host/features/bootstrap/api/setup-endpoint.js` | 首次设置的报错文案改成中文 |
+| `lib/host/features/bootstrap/model/respond.js` | 纯文本报错加 `charset=utf-8`，中文不乱码 |
+| `lib/host/features/password/ui/password-change.ssr.js`、`lib/client.js` | 改密页和设置里「账号安全」的密码规则说明跟着改成 8 位 |
+
+另外，登录页的品牌图标三个圆都改成 Glow 蓝 `#2F6BFF`；页面上只有输入框显示光标、可以选中文字，点卡片其他地方不会再冒出光标。
+
+**唯一一处规则改动**：`lib/host/entities/user/model/password-policy.js` 的 `PASSWORD_MIN_LENGTH` 从 14 改成 8（Doubles 决定）。大写、小写、数字、符号四类字符的要求不变，首次设置、改密和命令行建号共用这一条规则。
 
 这些文案常量在插件里只用于渲染，没有被拿来做判断。设置页里的「账号安全」改密面板和「退出登录」按钮本来就跟随 dsh 的界面语言，不在补丁范围内。
 
