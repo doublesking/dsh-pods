@@ -110,6 +110,26 @@ test("re-added files wait to reappear instead of being dropped right away", () =
 	assert.deepEqual(names(keeper.files("pod")), ["a.pdf"]);
 });
 
+test("time spent away does not count toward the wait for a just-added file", () => {
+	const c = clock();
+	const keeper = createAttachmentKeeper({ now: c.now, pendingMs: 1000 });
+	keeper.intake("pod", [file("a.pdf")]);
+	c.advance(200);
+	keeper.leave("pod");
+	c.advance(60000);
+	assert.deepEqual(names(keeper.restorePlan("pod", rail())), ["a.pdf"]);
+});
+
+test("a file that waited out its time while the session was open is not retried after leaving", () => {
+	const c = clock();
+	const keeper = createAttachmentKeeper({ now: c.now, pendingMs: 1000 });
+	keeper.intake("pod", [file("rejected.exe")]);
+	c.advance(1500);
+	keeper.leave("pod");
+	c.advance(60000);
+	assert.deepEqual(keeper.restorePlan("pod", rail()), []);
+});
+
 test("a file dsh never showed is not retried on return once it has expired", () => {
 	const c = clock();
 	const keeper = createAttachmentKeeper({ now: c.now, pendingMs: 1000 });

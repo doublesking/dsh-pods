@@ -16,13 +16,16 @@ export function isImageFile(file) {
 
 /**
  * @param {{ now?: () => number, pendingMs?: number }} [options]
- *   pendingMs：刚加进来、还没在附件栏出现的文件最多等这么久；超时仍没出现，视为被 dsh 拒收。
+ *   pendingMs：刚加进来、还没在附件栏出现的文件最多等这么久（只算输入框挂在该会话上的时间，切走期间不计）；超时仍没出现，视为被 dsh 拒收。
  */
 export function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 15000 } = {}) {
-	/** @type {Map<string, { file: File, image: boolean, seen: boolean, addedAt: number }[]>} */
+	/** @type {Map<string, { file: File, image: boolean, seen: boolean, waited: number, since: number | null }[]>} */
 	const bySession = new Map();
 
 	const entriesOf = (sessionId) => bySession.get(sessionId) ?? [];
+	// 还没出现时已等了多久：之前挂着时累计的，加上这次挂上以来的
+	const elapsed = (entry, at) => entry.waited + (entry.since === null ? 0 : at - entry.since);
+	const waiting = (at) => ({ seen: false, waited: 0, since: at });
 	const store = (sessionId, entries) => {
 		if (entries.length === 0) bySession.delete(sessionId);
 		else bySession.set(sessionId, entries);
@@ -52,7 +55,7 @@ export function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 150
 		intake(sessionId, files) {
 			if (!sessionId || files.length === 0) return;
 			const at = now();
-			store(sessionId, [...entriesOf(sessionId), ...files.map((file) => ({ file, image: isImageFile(file), seen: false, addedAt: at }))]);
+			store(sessionId, [...entriesOf(sessionId), ...files.map((file) => ({ file, image: isImageFile(file), ...waiting(at) }))]);
 		},
 
 		/** 输入框仍挂在这个会话上时，按附件栏现状更新：出现过又不见了的（删掉或已发送）不再保留。 */
@@ -64,7 +67,7 @@ export function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 150
 			const next = [];
 			entries.forEach((entry, i) => {
 				if (present[i]) next.push({ ...entry, seen: true });
-				else if (!entry.seen && at - entry.addedAt < pendingMs) next.push(entry);
+				else if (!entry.seen && elapsed(entry, at) < pendingMs) next.push(entry);
 			});
 			store(sessionId, next);
 		},
@@ -73,17 +76,23 @@ export function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 150
 		restorePlan(sessionId, rail) {
 			const at = now();
 			// 从没在附件栏出现过、又已等过 pendingMs 的，是被 dsh 拒收的：不再重试
-			const entries = entriesOf(sessionId).filter((entry) => entry.seen || at - entry.addedAt < pendingMs);
+			const entries = entriesOf(sessionId).filter((entry) => entry.seen || elapsed(entry, at) < pendingMs);
 			store(sessionId, entries);
 			if (entries.length === 0) return [];
 			const present = match(entries, rail);
 			const missing = [];
 			store(sessionId, entries.map((entry, i) => {
-				if (present[i]) return entry;
+				if (present[i]) return entry.seen ? entry : { ...entry, since: at };
 				missing.push(entry.file);
-				return { ...entry, seen: false, addedAt: at };
+				return { ...entry, ...waiting(at) };
 			}));
 			return missing;
+		},
+
+		/** 输入框离开这个会话：还没出现的停止计时，切走期间不算等待时间。 */
+		leave(sessionId) {
+			const at = now();
+			store(sessionId, entriesOf(sessionId).map((entry) => entry.seen || entry.since === null ? entry : { ...entry, waited: elapsed(entry, at), since: null }));
 		},
 
 		/** 当前为这个会话保留的文件（测试与调试用）。 */

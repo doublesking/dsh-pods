@@ -118,6 +118,7 @@ window.__ModuleLoader__.load({
 				restore();
 				return () => {
 					disposed = true;
+					attachmentKeeper.leave(sessionId);
 					clearTimeout(timer);
 					observer.takeRecords();
 					observer.disconnect();
