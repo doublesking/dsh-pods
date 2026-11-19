@@ -15,7 +15,8 @@ DSH Pods 是基于 [DeepSeek Harness (dsh)](https://github.com/deepseek-ai) 构�
 - `pod-ops/` — Ops 模块白名单特权执行器（`runner.py`）与 `systemd` 单元配置
 - `fence/` — 安全边界规则（`95-dsh-fence.rules`）
 - `modules/` — 通用子模块（`inbox`、`todo`、`ops`、`surf`、`nas`、`radar`）的 `AGENTS.md`、模板与工具脚本
-- `docs/` — 项目总体架构、从零复现部署指南、演进脉络、安全方案与评估文档
+- `deploy/` — 从零复现所需的脱敏配置模板（全局 `AGENTS.md`/`charter.md`、Cordis 补丁、systemd、Pod 浏览器、nftables 围栏、长期记忆空白骨架）
+- `docs/` — 项目总体架构、从零复现部署指南、演进脉络（含进度与后续规划）、安全方案与评估文档
 
 ## 核心文档导航
 

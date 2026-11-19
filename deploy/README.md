@@ -1,0 +1,19 @@
+# 部署配置与脱敏模板 (`deploy/`)
+
+本目录提供从零复现 DSH Pods 所需的**脱敏配置模板、系统服务单元与长期记忆空白骨架**，配合 [DSH Pods 总体架构与从零复现部署指南](../docs/DSH-Pods-总体架构与从零复现部署指南.md) 使用。
+
+## 目录说明
+
+| 路径 | 目标部署位置 | 说明 |
+| --- | --- | --- |
+| `dsh/AGENTS.md` | `/home/dsh/.dsh/AGENTS.md` | 全局行为准则（已脱敏，替换域名与邮箱占位符即可使用） |
+| `dsh/charter.md` | `/home/dsh/work/docs/charter.md` | Router-Worker 详细工作准则（已脱敏） |
+| `dsh/cordis.patch.yml.example` | `/home/dsh/.dsh/profiles/personal/cordis.patch.yml` | Cordis 插件与并发配置补丁（权限须设 `0600`） |
+| `systemd/dsh-personal.env.example` | `/etc/dsh-personal.env` | API Key 与公网域名环境变量（权限 `0640 root:dsh`） |
+| `systemd/dsh-personal.service` | `/etc/systemd/system/dsh-personal.service` | DSH 基座主服务单元 |
+| `browser/compose.yml` | `/srv/pod-browser/compose.yml` | 隔离 Chromium + socat CDP 边车容器编排 |
+| `browser/pod-browser-fence.nft` | `/etc/nftables/pod-browser-fence.nft` | 浏览器出站网络围栏（阻断宿主机与内网） |
+| `browser/pod-browser-fence.service` | `/etc/systemd/system/pod-browser-fence.service` | 出站围栏开机自启单元 |
+| `memory-template/` | `/home/dsh/work/memory/` | 长期记忆库空白骨架（`INDEX.md` 及 5 类子文件） |
+
+> 注：`bwrap` Playwright MCP 启动脚本（`/home/dsh/mcp/run.sh`）与三层健康探针脚本（`pod-health`）见 [部署指南第 4.3 节与第 6.1 节](../docs/DSH-Pods-总体架构与从零复现部署指南.md)。
