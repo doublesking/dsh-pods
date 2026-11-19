@@ -14,6 +14,7 @@ window.__ModuleLoader__.load({
 		const themePour = createThemePour();
 /*__ATTACHMENT_KEEPER__*/
 /*__ACCOUNT_MENU__*/
+/*__MARKDOWN_LITE__*/
 		// 浅色皮肤（glow / classic）存在本机，挂在 <html data-cc-skin> 上；只有经典白需要这个属性
 		const SKIN_KEY = "cc-skin";
 		const skinStore = (() => {
@@ -1139,8 +1140,45 @@ ${RESPONSE_MD}[data-cc-typing]::after {
 .cc-reader header { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 12px 12px 10px 18px; border-bottom: .5px solid var(--dsw-alias-border-l2, #0000001a); }
 .cc-reader header b { font-size: 14px; font-weight: 600; }
 .cc-reader header small { grid-row: 2; font-size: 11px; opacity: .6; }
-.cc-reader header .cc-icon-btn { grid-row: 1 / 3; grid-column: 2; width: 30px; height: 30px; font-size: 18px; }
-.cc-reader-text { margin: 0; padding: 14px 18px 18px; overflow: auto; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; user-select: text; }
+.cc-reader header { grid-template-columns: minmax(0, 1fr) auto auto; }
+.cc-reader-close { grid-row: 1 / 3; grid-column: 3; width: 30px !important; height: 30px !important; font-size: 18px; }
+.cc-reader-nav { grid-row: 1 / 3; grid-column: 2; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(47, 107, 255, .06); border: .5px solid rgba(47, 107, 255, .14); font-size: 11px; font-variant-numeric: tabular-nums; }
+.cc-reader-nav span { min-width: 38px; text-align: center; opacity: .7; }
+.cc-reader-step { display: grid; place-items: center; width: 26px; height: 26px; padding: 0 0 2px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 17px; line-height: 1; cursor: pointer; transition: background .15s; }
+.cc-reader-step:hover:not([disabled]) { background: rgba(255, 255, 255, .8); box-shadow: 0 2px 8px -4px rgba(47, 107, 255, .3); }
+.cc-reader-step:focus-visible { outline: 2px solid #4d6bfe; outline-offset: 1px; }
+.cc-reader-step[disabled] { opacity: .3; cursor: default; }
+[data-ds-dark-theme] .cc-reader-nav { background: rgba(129, 148, 255, .1); border-color: rgba(129, 148, 255, .22); }
+[data-ds-dark-theme] .cc-reader-step:hover:not([disabled]) { background: rgba(255, 255, 255, .1); box-shadow: none; }
+html[data-cc-skin="classic"] .cc-reader-nav { background: #2631480a; border-color: #0000001a; }
+html[data-cc-skin="classic"] .cc-reader-step:hover:not([disabled]) { background: #2631481a; box-shadow: none; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-reader-nav { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
+.cc-reader-body { overflow: auto; overscroll-behavior: contain; }
+/* 阅读页里的 Markdown */
+.cc-md { padding: 12px 20px 20px; font-size: 13px; line-height: 1.65; word-break: break-word; user-select: text; }
+.cc-md > :first-child { margin-top: 0; }
+.cc-md h1, .cc-md h2, .cc-md h3, .cc-md h4, .cc-md h5, .cc-md h6 { margin: 1.1em 0 .45em; line-height: 1.35; font-weight: 600; }
+.cc-md h1 { font-size: 18px; } .cc-md h2 { font-size: 16px; } .cc-md h3 { font-size: 14px; } .cc-md h4, .cc-md h5, .cc-md h6 { font-size: 13px; }
+.cc-md p { margin: .5em 0; white-space: pre-line; }
+.cc-md ul, .cc-md ol { margin: .5em 0; padding-left: 1.4em; }
+.cc-md li { margin: .22em 0; }
+.cc-md li.cc-md-task { list-style: none; margin-left: -1.2em; }
+.cc-md-check { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; border-radius: 4px; border: 1px solid currentColor; font-size: 10px; opacity: .7; }
+.cc-md code { padding: .1em .35em; border-radius: 5px; background: rgba(47, 107, 255, .08); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cc-md pre { margin: .6em 0; padding: 10px 12px; border-radius: 10px; background: rgba(47, 107, 255, .06); overflow-x: auto; }
+.cc-md pre code { padding: 0; background: none; white-space: pre; }
+.cc-md blockquote { margin: .6em 0; padding: .1em .9em; border-left: 3px solid rgba(47, 107, 255, .35); opacity: .85; }
+.cc-md hr { margin: 1em 0; border: 0; border-top: .5px solid var(--dsw-alias-border-l2, #0000001a); }
+.cc-md a { color: #3d63f5; text-decoration: none; } .cc-md a:hover { text-decoration: underline; }
+.cc-md-table { overflow-x: auto; margin: .6em 0; }
+.cc-md table { border-collapse: collapse; font-size: 12px; }
+.cc-md th, .cc-md td { padding: 5px 10px; border: .5px solid var(--dsw-alias-border-l2, #0000001a); text-align: left; vertical-align: top; }
+.cc-md th { font-weight: 600; background: rgba(47, 107, 255, .05); }
+[data-ds-dark-theme] .cc-md code, [data-ds-dark-theme] .cc-md pre { background: rgba(255, 255, 255, .07); }
+[data-ds-dark-theme] .cc-md th { background: rgba(255, 255, 255, .05); }
+[data-ds-dark-theme] .cc-md a { color: #8fa6ff; }
+html[data-cc-skin="classic"] .cc-md code, html[data-cc-skin="classic"] .cc-md pre { background: #f3f4f6; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-md code, html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-md pre { background: rgba(255, 255, 255, .07); }
 .cc-reader-note { margin: 0; padding: 18px; font-size: 13px; opacity: .65; }
 /* 设置 →「个人资料」 */
 .cc-profile { display: grid; gap: 16px; max-width: 420px; font-size: 13px; }
@@ -2684,18 +2722,65 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		const GATE_PROBE_MS = 4000;
 
 		/** 侧栏底部：头像 + 用户名（点开账号菜单）+ 浅色/深色注水切换（跟着当前实际配色切到另一种；dsh 的「跟随系统」在设置里还能选回来）。 */
-		/** 账本 / 记忆的只读查看：盖在页面上的磨砂卡片，Esc 或点外面关闭；没有任何写入口。 */
-		function ReadOnlyReader({ doc, onClose }) {
+		function MdInline({ nodes }) {
+			return nodes.map((node, index) => {
+				if (node.t === "text") return node.v;
+				if (node.t === "code") return h("code", { key: index }, node.v);
+				if (node.t === "strong") return h("strong", { key: index }, h(MdInline, { nodes: node.c }));
+				if (node.t === "em") return h("em", { key: index }, h(MdInline, { nodes: node.c }));
+				return h("a", { key: index, href: node.href, target: "_blank", rel: "noopener noreferrer nofollow" }, h(MdInline, { nodes: node.c }));
+			});
+		}
+
+		/** Markdown 渲染：parseMarkdown 只给数据结构，这里全部用 React 元素当文本输出，不用 innerHTML，原文里的 HTML/脚本不会执行。 */
+		function MdBlocks({ blocks }) {
+			return blocks.map((block, index) => {
+				const inline = (nodes) => h(MdInline, { nodes });
+				switch (block.type) {
+					case "heading": return h(`h${block.level}`, { key: index }, inline(block.c));
+					case "rule": return h("hr", { key: index });
+					case "code": return h("pre", { key: index }, h("code", null, block.text));
+					case "quote": return h("blockquote", { key: index }, h(MdBlocks, { blocks: block.c }));
+					case "table": return h("div", { key: index, className: "cc-md-table" }, h("table", null,
+						h("thead", null, h("tr", null, block.head.map((cell, c) => h("th", { key: c }, inline(cell))))),
+						h("tbody", null, block.rows.map((row, r) => h("tr", { key: r }, row.map((cell, c) => h("td", { key: c }, inline(cell))))))));
+					case "list": return h(block.ordered ? "ol" : "ul", { key: index },
+						block.items.map((item, i) => h("li", { key: i, style: item.depth > 0 ? { marginLeft: `${item.depth * 1.2}em` } : undefined, className: item.checked === undefined ? undefined : "cc-md-task" },
+							item.checked === undefined ? null : h("span", { className: "cc-md-check", "aria-label": item.checked ? "已完成" : "未完成" }, item.checked ? "✓" : ""),
+							inline(item.c))));
+					default: return h("p", { key: index }, inline(block.c));
+				}
+			});
+		}
+
+		/** 账本 / 记忆的只读查看：盖在页面上的卡片，Markdown 渲染显示；‹ › 和 ←/→ 在同一列表里切换，Esc 或点外面关闭；没有任何写入口。 */
+		function ReadOnlyReader({ doc, onClose, onOpen }) {
+			const nav = doc === null ? null : readerNav(doc.kind, doc.files, doc.path);
+			const blocks = useMemo(() => doc?.text ? parseMarkdown(doc.text) : [], [doc?.text]);
+			const bodyRef = useRef(null);
+			useEffect(() => {
+				if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
+			}, [doc?.path]);
 			useEffect(() => {
 				if (doc === null) return void 0;
-				const close = (event) => {
+				const onKey = (event) => {
 					if (event.key === "Escape") onClose();
+					else if (event.key === "ArrowLeft" && nav?.prev) onOpen(nav.prev);
+					else if (event.key === "ArrowRight" && nav?.next) onOpen(nav.next);
 				};
-				document.addEventListener("keydown", close, true);
-				return () => document.removeEventListener("keydown", close, true);
-			}, [doc, onClose]);
+				document.addEventListener("keydown", onKey, true);
+				return () => document.removeEventListener("keydown", onKey, true);
+			}, [doc, onClose, onOpen, nav?.prev, nav?.next]);
 			if (doc === null) return null;
-			const body = doc.error ? h("p", { className: "cc-reader-note" }, "读取失败，稍后再试") : doc.text === null ? h("p", { className: "cc-reader-note" }, "正在读取…") : h("pre", { className: "cc-reader-text" }, doc.text);
+			const body = doc.error ? h("p", { className: "cc-reader-note" }, "读取失败，稍后再试") : doc.text === null ? h("p", { className: "cc-reader-note" }, "正在读取…") : h("div", { className: "cc-md" }, h(MdBlocks, { blocks }));
+			const step = (target, label, icon) => h("button", {
+				type: "button",
+				className: "cc-reader-step",
+				disabled: target === null,
+				"aria-label": target === null ? label : `${label}：${target.label}`,
+				title: target === null ? label : `${label}：${target.label}`,
+				onClick: () => target && onOpen(target)
+			}, icon);
 			return ReactDOM.createPortal(h("div", { className: "cc-reader-mask", onPointerDown: (event) => {
 				if (event.target === event.currentTarget) onClose();
 			} },
@@ -2703,8 +2788,12 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					h("header", null,
 						h("b", null, doc.title),
 						h("small", null, `${doc.path} · 只读`),
-						h("button", { type: "button", className: "cc-icon-btn", "aria-label": "关闭", title: "关闭", onClick: onClose }, "×")),
-					body)), document.body);
+						nav.total > 1 ? h("div", { className: "cc-reader-nav", role: "group", "aria-label": "切换" },
+							step(nav.prev, nav.prevLabel, "‹"),
+							h("span", null, `${nav.position} / ${nav.total}`),
+							step(nav.next, nav.nextLabel, "›")) : null,
+						h("button", { type: "button", className: "cc-icon-btn cc-reader-close", "aria-label": "关闭", title: "关闭", onClick: onClose }, "×")),
+					h("div", { ref: bodyRef, className: "cc-reader-body" }, body))), document.body);
 		}
 
 		async function listFolder(files, sessionId, folder) {
@@ -2794,7 +2883,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const openDoc = (file) => {
 				const sessionId = routerId ?? knownRouterId;
 				setMenuAnchor(null);
-				setDoc({ title: file.label, path: file.path, text: null, error: false });
+				setDoc((current) => ({ kind: file.kind ?? current?.kind, files: file.files ?? current?.files ?? [], title: file.label, path: file.path, text: null, error: false }));
 				files.read(sessionId, file.path, {}).then((result) => {
 					const page = unwrap(result, `读 ${file.path}`);
 					setDoc((current) => current?.path === file.path ? { ...current, text: page.text } : current);
@@ -2821,7 +2910,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				if (item.id.startsWith("theme-")) return () => pickSkin(item.id);
 				if (item.id.startsWith("open:")) {
 					const file = listing?.files.find((f) => `open:${f.path}` === item.id);
-					return () => file && openDoc(file);
+					return () => file && openDoc({ ...file, kind: menuView, files: listing.files });
 				}
 				return actions[item.id] ?? (() => {});
 			};
@@ -2842,7 +2931,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					h("span", { className: "cc-me-name" }, owner.name)),
 				h("button", { ref: themeBtnRef, type: "button", className: "cc-icon-btn", "aria-label": label, title: label, onClick: () => toggleTheme(themeBtnRef.current) }, dark ? MOON_ICON : SUN_ICON),
 				h(PopMenu, { anchor: menuAnchor, onClose: () => setMenuAnchor(null), items, placement: "up", className: "cc-menu-compact" }),
-				h(ReadOnlyReader, { doc, onClose: () => setDoc(null) }));
+				h(ReadOnlyReader, { doc, onClose: () => setDoc(null), onOpen: openDoc }));
 		}
 
 		/** 设置 →「个人资料」：改左下角显示的名字（只存本机，不碰登录账号）。 */
