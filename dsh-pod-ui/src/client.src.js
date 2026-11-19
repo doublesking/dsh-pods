@@ -13,6 +13,36 @@ window.__ModuleLoader__.load({
 /*__THEME_POUR__*/
 		const themePour = createThemePour();
 /*__ATTACHMENT_KEEPER__*/
+/*__ACCOUNT_MENU__*/
+		// 浅色皮肤（glow / classic）存在本机，挂在 <html data-cc-skin> 上；只有经典白需要这个属性
+		const SKIN_KEY = "cc-skin";
+		const skinStore = (() => {
+			const listeners = new Set();
+			let value = "glow";
+			try {
+				value = normalizeSkin(localStorage.getItem(SKIN_KEY));
+			} catch {}
+			const paint = () => {
+				if (value === "classic") document.documentElement.setAttribute("data-cc-skin", "classic");
+				else document.documentElement.removeAttribute("data-cc-skin");
+			};
+			return {
+				get: () => value,
+				set: (next) => {
+					value = normalizeSkin(next);
+					try {
+						localStorage.setItem(SKIN_KEY, value);
+					} catch {}
+					paint();
+					for (const listener of listeners) listener();
+				},
+				subscribe: (listener) => {
+					listeners.add(listener);
+					return () => listeners.delete(listener);
+				},
+				paint
+			};
+		})();
 		// 输入框附件暂存：dsh 切换会话时会丢掉未发送的附件（草稿只存文字），Pod 记住用户加进来的文件，切回会话时重新加回
 		const attachmentKeeper = createAttachmentKeeper();
 		const SESSION_ATTR = "data-conversation-session";
@@ -583,6 +613,13 @@ input, textarea, select, [contenteditable]:not([contenteditable="false"]) { care
 .cc-menu button.cc-menu-iconic { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 10px; align-items: center; }
 .cc-menu-iconic .cc-av { grid-row: 1 / 3; width: 28px; height: 28px; }
 .cc-menu-sep { height: 1px; margin: 4px 6px; background: var(--dsw-alias-border-l3, #e6e8f0); }
+/* 单选项（主题）：左边一列放对勾，选中的那项显示 */
+.cc-menu button.cc-menu-radio { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; align-items: center; }
+.cc-menu-radio .cc-check { grid-row: 1 / 3; opacity: 0; color: var(--cc-accent, #2F6BFF); }
+.cc-menu-radio[aria-checked="true"] .cc-check { opacity: 1; }
+/* 带子菜单的项（主题）：右边一个箭头，说明当前选的是哪个 */
+.cc-menu button.cc-menu-sub { display: grid; grid-template-columns: minmax(0, 1fr) 14px; column-gap: 8px; align-items: center; }
+.cc-menu-sub .cc-chevron { grid-column: 2; grid-row: 1 / 3; opacity: .55; }
 .cc-header-more {
 	display: inline-grid; place-items: center; padding: 0; border: 0; cursor: pointer;
 	color: var(--dsw-alias-label-secondary, #5d6480);
@@ -1043,6 +1080,18 @@ ${RESPONSE_MD}[data-cc-typing]::after {
 	box-shadow: 0 6px 14px -8px rgba(47, 107, 255, .44), 0 1px 0 rgba(244, 242, 248, .12) inset;
 }
 .cc-me-name { font-size: 17px; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 头像 + 名字是账号菜单的入口：悬停和展开时和主题按钮同一套玻璃高亮 */
+.cc-me-btn {
+	display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; margin: 0 4px 0 -4px; padding: 4px 10px 4px 4px;
+	border: 1px solid transparent; border-radius: 999px; corner-shape: round; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+	transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.cc-me-btn:hover, .cc-me-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .62); border-color: rgba(47, 107, 255, .16); box-shadow: 0 2px 8px -4px rgba(47, 107, 255, .24); }
+[data-ds-dark-theme] .cc-me-btn:hover, [data-ds-dark-theme] .cc-me-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .08); border-color: rgba(129, 148, 255, .24); box-shadow: 0 2px 10px -4px rgba(129, 148, 255, .32); }
+.cc-me-btn:focus-visible { outline: 2px solid #4d6bfe; outline-offset: 2px; }
+.cc-menu-head { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 6px 10px 8px; }
+.cc-menu-head .cc-me-av { grid-row: 1 / 3; width: 34px; height: 34px; font-size: 12px; }
+.cc-menu-head b { font-weight: 600; font-size: 14px; }
 .cc-icon-btn { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid transparent; border-radius: 50%; corner-shape: round; background: transparent; color: var(--dsw-alias-label-secondary, #5d6480); cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s; }
 .cc-icon-btn:hover { background: rgba(255, 255, 255, .62); border-color: rgba(47, 107, 255, .16); box-shadow: 0 2px 8px -4px rgba(47, 107, 255, .24); }
 [data-ds-dark-theme] .cc-icon-btn:hover { background: rgba(255, 255, 255, .08); border-color: rgba(129, 148, 255, .24); box-shadow: 0 2px 10px -4px rgba(129, 148, 255, .32); }
@@ -1428,6 +1477,43 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 @media (prefers-reduced-motion: reduce) {
 	.cc-fish *, .cc-xpr *, .cc-pod *, .cc-av *, .cc-av::after, .cc-bubble, .cc-bubble *, .cc-unread, .cc-menu, [data-chat-flow]::after, [data-cc-enter], [data-cc-revealing] > * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+/* 经典白：Glow 之前的 dsh 原生白天配色（数值取自 dsh 自带的浅色主题）。只在浅色下生效，深色仍是 Glow 深色；
+   布局、字体和 Pod 的功能都不变，只去掉暖灰底色、微光、磨砂和彩色描边 */
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) {
+	--dsw-alias-bg-base: #fff; --dsw-alias-bg-layer-1: #fff; --dsw-alias-bg-layer-2: #fff; --dsw-alias-bg-layer-3: #fff;
+	--dsw-alias-bg-module-platform: #f5f6f7; --dsw-alias-interactive-bg-hover: #2631480f; --dsw-alias-interactive-bg-active: #2631481a;
+	--dsw-alias-border-l3: #0000001f; --dsw-alias-border-l4: #00000029;
+	--dsw-alias-label-primary: #0f1115; --dsw-alias-label-secondary: #61666b; --dsw-alias-label-tertiary: #81858c;
+	--cc-accent: #4d6bfe;
+	background-color: #fff !important;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-slot="root"] > [class*="_frame"] { background-color: #fff !important; background-image: none !important; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [class*="_header"]:has(> [data-slot="conversation.session.header"]) { border-bottom-color: #0000000f; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-slot="sidebar"] > [class*="_root"] {
+	background-color: #f9fafb !important; background-image: none !important; backdrop-filter: none; -webkit-backdrop-filter: none;
+	border-right: 1px solid #0000000f !important; box-shadow: none;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-slot="sidebar-right"] > * { background-color: #fff !important; backdrop-filter: none; -webkit-backdrop-filter: none; border-left-color: #0000000f; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-card], html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-card]:focus-within {
+	background: #fff !important; backdrop-filter: none; -webkit-backdrop-filter: none;
+	border: 1px solid #0000001f !important; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .06), 0 6px 18px -10px rgba(0, 0, 0, .14) !important;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-menu,
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-overlay] :is([role="listbox"], [role="menu"], [class*="_menu"], [class*="_panel"], [class*="_dialog"]) {
+	background: #fff !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+	border: 1px solid #0000001f !important; box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .22) !important;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-overlay] [class*="_menu"] :is([role="listbox"], [role="menu"], [class*="_viewport"]) { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) ${USER_BUBBLE} { background: #f3f4f6 !important; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid transparent !important; box-shadow: none !important; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) ${RESPONSE_MD} > :not(hr, h1, h2, h3, h4, h5, h6) { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid #0000001a; box-shadow: none; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) ${RESPONSE_MD} > :not(hr, h1, h2, h3, h4, h5, h6):hover { border-color: #00000029; box-shadow: none; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"],
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-message-attachments] [class*="_fileCard"] {
+	background: #f5f6f7 !important; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid #0000001a !important; box-shadow: none !important;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-message-attachments] button[data-variant] { border-color: #0000001a !important; box-shadow: none !important; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-av { background: #f5f6f7; border-color: #0000001a; box-shadow: none; color: #0f1115; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn[aria-expanded="true"], html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-icon-btn:hover { background: #2631480f; border-color: transparent; box-shadow: none; }
 `;
 
 		/** Parse a summary timestamp (number or ISO string) into epoch ms, or NaN. */
@@ -1871,8 +1957,10 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			setMenuAnchor(menuStore.anchor === null ? target : null);
 		}
 
-		/** 下拉菜单：items 为 { label, hint?, disabled?, onSelect } 或 "sep"；align 为 "right" 时右对齐锚点。 */
-		function PopMenu({ anchor, onClose, items, align }) {
+		const CHEVRON_ICON = h("svg", { className: "cc-chevron", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M6 3.5l4.5 4.5L6 12.5" }));
+		const CHECK_ICON = h("svg", { className: "cc-check", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M3.5 8.5l3 3 6-7" }));
+		/** 下拉菜单：items 为 { label, hint?, disabled?, checked?, onSelect }（带 checked 的是单选项）、{ head: 元素 } 或 "sep"；align 为 "right" 时右对齐锚点，placement 为 "up" 时向上弹出。 */
+		function PopMenu({ anchor, onClose, items, align, placement }) {
 			const menuRef = useRef(null);
 			useEffect(() => {
 				if (anchor === null) return void 0;
@@ -1890,22 +1978,28 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			}, [anchor, onClose]);
 			if (anchor === null || !anchor.isConnected) return null;
 			const rect = anchor.getBoundingClientRect();
-			const style = align === "right" ? { right: window.innerWidth - rect.right, top: rect.bottom + 8 } : { left: rect.left, top: rect.bottom + 8 };
+			const style = placement === "up"
+				? { left: rect.left, bottom: window.innerHeight - rect.top + 8 }
+				: align === "right" ? { right: window.innerWidth - rect.right, top: rect.bottom + 8 } : { left: rect.left, top: rect.bottom + 8 };
 			// portal 里的 React 事件仍沿组件树冒泡到宿主按钮（品牌按钮的 onClick 会新建会话），必须在菜单根上拦住。
 			const stop = (event) => event.stopPropagation();
 			return ReactDOM.createPortal(h("div", { ref: menuRef, className: "cc-menu", role: "menu", style, onClick: stop, onPointerDown: stop, onKeyDown: stop },
 				items.map((item, index) => item === "sep"
 					? h("div", { key: `sep-${index}`, className: "cc-menu-sep", role: "separator" })
+					: item.head !== undefined
+					? h("div", { key: `head-${index}`, className: "cc-menu-head" }, item.head)
 					: h("button", {
 						key: item.label,
-						role: "menuitem",
-						className: item.icon ? "cc-menu-iconic" : undefined,
+						role: item.checked === undefined ? "menuitem" : "menuitemradio",
+						"aria-checked": item.checked === undefined ? undefined : item.checked,
+						className: item.icon ? "cc-menu-iconic" : item.checked !== undefined ? "cc-menu-radio" : item.submenu ? "cc-menu-sub" : undefined,
+						"aria-haspopup": item.submenu ? "menu" : undefined,
 						disabled: item.disabled === true,
 						onClick: () => {
-							onClose();
+							if (item.keepOpen !== true) onClose();
 							item.onSelect();
 						}
-					}, item.icon ?? null, h("span", null, item.label), item.hint ? h("small", null, item.hint) : null))), document.body);
+					}, item.icon ?? (item.checked !== undefined ? CHECK_ICON : null), h("span", null, item.label), item.hint ? h("small", null, item.hint) : null, item.submenu ? CHEVRON_ICON : null))), document.body);
 		}
 
 		/** 代理点击：打开一个被隐藏的原生菜单按钮，再点其中以 text 开头的菜单项（dsh 没有公开对应接口时用）。 */
@@ -2474,25 +2568,120 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 		const MOON_ICON = h("svg", { width: 17, height: 17, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinejoin: "round", "aria-hidden": true },
 			h("path", { d: "M16 12.2A6.5 6.5 0 0 1 7.8 4a6.5 6.5 0 1 0 8.2 8.2z" }));
 
-		/** 侧栏底部：头像 + 用户名 + 浅色/深色注水切换（跟着当前实际配色切到另一种；dsh 的「跟随系统」在设置里还能选回来）。 */
-		function SideFoot({ wide, theme, subscribeTheme }) {
+		/** 打开 dsh 设置后点进指定的设置页（导航行只有文字，中英文都认）。 */
+		function openSettingsSection(openSettings, labels) {
+			openSettings();
+			let tries = 0;
+			const pick = () => {
+				const row = [...document.querySelectorAll('[role="dialog"] nav button')].find((el) => labels.includes((el.textContent ?? "").trim()));
+				if (row !== undefined) row.click();
+				else if (++tries < 40) setTimeout(pick, 50);
+			};
+			setTimeout(pick, 0);
+		}
+
+		/** 探测 dsh-auth-gate：没装、超时或出错都按「没装」处理。 */
+		async function probeGate(signal) {
+			try {
+				const res = await fetch(GATE_STATUS_PATH, { credentials: "same-origin", headers: { Accept: "application/json" }, signal });
+				return parseGateStatus(res.headers.get("content-type"), await res.text());
+			} catch {
+				return parseGateStatus(null, "");
+			}
+		}
+
+		/** 走插件原生的登出：POST 表单，和它在设置页里的「退出登录」按钮一样。 */
+		function submitGateLogout() {
+			const form = document.createElement("form");
+			form.method = "post";
+			form.action = GATE_LOGOUT_URL;
+			form.style.display = "none";
+			document.body.append(form);
+			form.submit();
+		}
+
+		const GATE_PROBE_MS = 4000;
+
+		/** 侧栏底部：头像 + 用户名（点开账号菜单）+ 浅色/深色注水切换（跟着当前实际配色切到另一种；dsh 的「跟随系统」在设置里还能选回来）。 */
+		function SideFoot({ wide, theme, subscribeTheme, openSettings }) {
 			const scheme = useSyncExternalStore(subscribeTheme, () => theme.getTheme().active.colorScheme);
+			const skin = useSyncExternalStore(skinStore.subscribe, skinStore.get);
 			const themeBtnRef = useRef(null);
+			const [menuAnchor, setMenuAnchor] = useState(null);
+			const [menuView, setMenuView] = useState("main");
+			const [gate, setGate] = useState(null);
+			useEffect(() => {
+				if (menuAnchor === null) return void 0;
+				let open = true;
+				const controller = new AbortController();
+				const timer = setTimeout(() => controller.abort(), GATE_PROBE_MS);
+				setGate(null);
+				probeGate(controller.signal).then((next) => {
+					if (open) setGate(next);
+				});
+				return () => {
+					open = false;
+					clearTimeout(timer);
+					controller.abort();
+				};
+			}, [menuAnchor]);
 			if (wide === false) return null;
 			const dark = scheme === "dark";
 			const label = dark ? "切换到浅色" : "切换到深色";
-			const onToggleTheme = () => {
+			const toggleTheme = (originEl) => {
 				const nextScheme = dark ? "light" : "dark";
 				themePour.pour({
-					originEl: themeBtnRef.current,
+					originEl,
 					direction: nextScheme,
 					applyTheme: () => theme.setTheme(nextScheme)
 				});
 			};
+			// 主题三选一：配色变了就注水切换；只换浅色皮肤（Glow 浅色 ↔ 经典白）也用同一个注水动画
+			const pickTheme = (id) => {
+				const next = themeChoice(id, skin);
+				if (next.dark === dark && next.skin === skin) return;
+				themePour.pour({
+					originEl: themeBtnRef.current,
+					direction: next.dark ? "dark" : "light",
+					applyTheme: () => {
+						skinStore.set(next.skin);
+						if (next.dark !== dark) theme.setTheme(next.dark ? "dark" : "light");
+					}
+				});
+			};
+			const actions = {
+				theme: () => setMenuView("theme"),
+				back: () => setMenuView("main"),
+				settings: () => openSettings?.(),
+				password: () => openSettingsSection(openSettings, GATE_ACCOUNT_SECTION),
+				logout: submitGateLogout
+			};
+			const subtitle = accountSubtitle(gate);
+			const head = {
+				head: [
+					h("span", { key: "av", className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
+					h("b", { key: "name" }, OWNER.name),
+					h("small", { key: "sub" }, subtitle || "\u00a0")
+				]
+			};
+			const listed = menuView === "theme" ? themeMenuItems({ dark, skin }) : accountMenuItems({ dark, skin, gate });
+			const items = [head, "sep", ...listed.map((item) => item === "sep" ? item : { ...item, onSelect: item.id.startsWith("theme-") ? () => pickTheme(item.id) : actions[item.id] })];
 			return h("div", { className: "cc-foot" },
-				h("span", { className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
-				h("span", { className: "cc-me-name" }, OWNER.name),
-				h("button", { ref: themeBtnRef, type: "button", className: "cc-icon-btn", "aria-label": label, title: label, onClick: onToggleTheme }, dark ? MOON_ICON : SUN_ICON));
+				h("button", {
+					type: "button",
+					className: "cc-me-btn",
+					"aria-haspopup": "menu",
+					"aria-expanded": menuAnchor !== null,
+					title: "账号与设置",
+					onClick: (event) => {
+						setMenuView("main");
+						setMenuAnchor(menuAnchor === null ? event.currentTarget : null);
+					}
+				},
+					h("span", { className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
+					h("span", { className: "cc-me-name" }, OWNER.name)),
+				h("button", { ref: themeBtnRef, type: "button", className: "cc-icon-btn", "aria-label": label, title: label, onClick: () => toggleTheme(themeBtnRef.current) }, dark ? MOON_ICON : SUN_ICON),
+				h(PopMenu, { anchor: menuAnchor, onClose: () => setMenuAnchor(null), items, placement: "up" }));
 		}
 
 		/** 会话头部：头像 + 名称 + 一行状态（运行中几个 Worker / 主会话说明）。 */
@@ -3597,6 +3786,10 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 				document.head.appendChild(tag);
 				return () => tag.remove();
 			}, "pod-ui: styles");
+			ctx.effect(() => {
+				skinStore.paint();
+				return () => document.documentElement.removeAttribute("data-cc-skin");
+			}, "pod-ui: light skin");
 			ctx.effect(startResponseReveal, "pod-ui: response reveal");
 			ctx.effect(startKeyboardFit, "pod-ui: keyboard fit");
 			ctx.effect(startAttachmentKeeper, "pod-ui: keep composer attachments");
@@ -3763,7 +3956,11 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register({
 				name: "sidebar.footer.action",
 				id: "pod-side-foot",
-				inject: () => ({ theme: ctx.theme, subscribeTheme })
+				inject: () => ({
+					theme: ctx.theme,
+					subscribeTheme,
+					openSettings: () => proxyMenuItem(document.querySelector('[data-slot="settings.launcher"] button[aria-haspopup="menu"]'), TEXT.settings)
+				})
 			}, SideFoot));
 			// 单一插槽里 priority 最低者渲染：原生工作区树是 0，这里用 -10 把它遮住
 			ctx.slots.inject("sidebar.workspaces", () => ctx.slots.register({ name: "sidebar.workspaces", priority: -10, inject: moduleActions }, ModuleList));
