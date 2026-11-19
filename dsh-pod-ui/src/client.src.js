@@ -1130,7 +1130,8 @@ ${RESPONSE_MD}[data-cc-typing]::after {
 .cc-menu-compact small { font-size: 11px; }
 .cc-menu-compact .cc-menu-sep { margin: 4px 6px; }
 /* 账本 / 记忆只读查看 */
-.cc-reader-mask { position: fixed; inset: 0; z-index: 1001; display: grid; place-items: center; padding: 24px; background: rgba(15, 20, 40, .18); animation: cc-rise .2s ease-out; }
+/* 卡片顶端固定（不随内容高度居中），切换日期/记忆时位置不跳 */
+.cc-reader-mask { position: fixed; inset: 0; z-index: 1001; display: grid; justify-items: center; align-items: start; padding: min(12dvh, 96px) 24px 24px; background: rgba(15, 20, 40, .18); animation: cc-rise .2s ease-out; }
 .cc-reader {
 	display: flex; flex-direction: column; width: min(720px, 100%); max-height: min(78dvh, 820px); border-radius: 16px; overflow: hidden;
 	background: rgba(255, 255, 255, .82); backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4);
