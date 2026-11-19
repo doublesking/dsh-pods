@@ -1156,15 +1156,16 @@ body[data-ds-dark-theme] {
 	--cc-accent: #2F6BFF;
 	background-color: #060609 !important;
 }
-/* 漂浮微光背景场（右侧/主对话区）+ 磨砂玻璃卡片质感（Glow 风格） */
-[class*="_frame"] {
+/* 漂浮微光背景场（右侧/主对话区）+ 磨砂玻璃卡片质感（Glow 风格）。
+   只画在最外层的布局框上：对话区（ChatView）和轮次导航的类名也带 _frame，各画一层会按自身尺寸定位光斑，载入历史时对话区只有一行高，就成了一条与主区域割裂的色带 */
+[data-slot="root"] > [class*="_frame"] {
 	background-color: var(--dsw-alias-bg-base);
 	background-image:
 		radial-gradient(760px 500px at 86% 10%, rgba(47, 107, 255, .14), transparent 70%),
 		radial-gradient(640px 440px at 24% 88%, rgba(20, 163, 168, .13), transparent 72%),
 		radial-gradient(520px 360px at 66% 54%, rgba(224, 122, 46, .10), transparent 70%);
 }
-body[data-ds-dark-theme] [class*="_frame"] {
+body[data-ds-dark-theme] [data-slot="root"] > [class*="_frame"] {
 	background-image:
 		radial-gradient(780px 520px at 86% 10%, rgba(47, 107, 255, .22), transparent 68%),
 		radial-gradient(660px 460px at 24% 88%, rgba(20, 163, 168, .18), transparent 70%),
@@ -1377,13 +1378,13 @@ input, textarea, select, [contenteditable]:not([contenteditable="false"]) { care
 	${RESPONSE_MD} > :not(hr, h1, h2, h3, h4, h5, h6) { max-width: 96%; backdrop-filter: blur(12px) saturate(140%); -webkit-backdrop-filter: blur(12px) saturate(140%); }
 	${USER_BUBBLE} { backdrop-filter: blur(12px) saturate(145%); -webkit-backdrop-filter: blur(12px) saturate(145%); }
 	/* 手机竖屏重新锚定 Glow 光斑尺寸，让三色微光在窄屏内清晰可见 */
-	[class*="_frame"] {
+	[data-slot="root"] > [class*="_frame"] {
 		background-image:
 			radial-gradient(380px 300px at 92% 8%, rgba(47, 107, 255, .17), transparent 72%),
 			radial-gradient(340px 280px at 14% 88%, rgba(20, 163, 168, .15), transparent 72%),
 			radial-gradient(280px 240px at 78% 52%, rgba(224, 122, 46, .12), transparent 72%);
 	}
-	body[data-ds-dark-theme] [class*="_frame"] {
+	body[data-ds-dark-theme] [data-slot="root"] > [class*="_frame"] {
 		background-image:
 			radial-gradient(400px 320px at 92% 8%, rgba(47, 107, 255, .25), transparent 70%),
 			radial-gradient(360px 300px at 14% 88%, rgba(20, 163, 168, .20), transparent 72%),
