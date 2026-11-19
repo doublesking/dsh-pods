@@ -1481,6 +1481,11 @@ body[data-ds-dark-theme] [data-composer-overlay] [class*="_dialog"] {
 	border: 1px solid rgba(129, 148, 255, .28) !important;
 	box-shadow: 0 22px 52px -14px rgba(0, 0, 0, .72), 0 0 26px -10px rgba(47, 107, 255, .36), 0 1px 0 rgba(244, 242, 248, .12) inset !important;
 }
+/* dsh 的「+」菜单是外层 _surface._menu 套一层 role="menu" 的 _viewport，两层都命中上面的玻璃规则，叠成了双层框。只留最外层，里层透明 */
+body [data-composer-overlay] [class*="_menu"] :is([role="listbox"], [role="menu"], [class*="_viewport"]) {
+	background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+	border: 0 !important; box-shadow: none !important;
+}
 /* 附件栏：在卡片里单独占最上面一行，卡片随之长高，不挤占右侧输入区的宽度。
    slot 外层带内联 display: contents，自身不成盒（定位、宽度都不生效），所以排版写在它里面的 rail 上：rail 直接成为卡片的 flex 项 */
 [data-composer-card] [data-slot="conversation.input.attachments"] > [class*="_rail"] {
