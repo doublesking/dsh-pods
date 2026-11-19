@@ -209,6 +209,24 @@ window.__ModuleLoader__.load({
 			{ key: "dispatch", body: ASSETS["dispatch-body"], tail: ASSETS["dispatch-tail"], blink: null, pivot: "86.1% 60.12%" }
 		];
 
+		// 要隐藏或代理的原生元素按 data-slot 和结构认，不按 aria-label 文案认：dsh 跟随浏览器语言切换中英文，文案选择器在英文界面里匹配不上
+		const NATIVE = {
+			crumbs: 'nav[class*="_crumbs"]',
+			panels: '[data-slot="sidebar"] nav[class*="_panelList"]',
+			turnNav: 'nav:has(> [class*="_scroller"])',
+			context: 'button[aria-haspopup="dialog"][aria-label*="%"]',
+			moreOps: 'button[aria-haspopup="menu"]:not(.cc-header-more)',
+			railToggle: 'button:has(> [class*="_railMark"] .cc-pod-wrap)'
+		};
+		// 只有这两处得认文案（dsh 没给别的标记），dsh 只有中、英两套文案，两种都列上
+		const TEXT = {
+			workspaceWrite: ["工作区内修改", "Workspace Write"],
+			openSidebar: ["打开侧边栏", "Open sidebar"],
+			downloadLog: ["下载 Session 日志", "Download session log"],
+			settings: ["设置", "Settings"]
+		};
+		const anyLabel = (op, texts) => `:is(${texts.map((t) => `[aria-label${op}="${t}"]`).join(", ")})`;
+
 		const CSS = `
 /* 唯一入口：隐藏新建会话按钮与会话列表区（类名来自 ui-sidebar 的 CSS module，升级后需复核） */
 [class*="_newSession"] { display: none !important; }
@@ -350,22 +368,22 @@ body[data-ds-dark-theme] .cc-menu {
 
 /* 精简第一档：只藏不删，原生元素仍在页面里（优先用 dsh 的 data-slot / aria 名，升级时比哈希类名稳） */
 /* 顶栏：会话标题、标准模式、子智能体与后台任务计数（计数与输入框上方的气泡重复） */
-nav[aria-label="会话层级"], [data-slot="conversation.session.header.actions"] > :not(.cc-head) { display: none !important; }
+${NATIVE.crumbs}, [data-slot="conversation.session.header.actions"] > :not(.cc-head) { display: none !important; }
 /* 输入框下方统计行：速度、缓存命中、上下文占用；上下文改由 Pod 角标在超过阈值时提示 */
-[data-composer-dock] [data-composer-stat], [data-composer-dock] > :has(> button[aria-label^="上下文已用"]) { display: none !important; }
+[data-composer-dock] [data-composer-stat], [data-composer-dock] > :has(> ${NATIVE.context}) { display: none !important; }
 /* 访问模式是默认的「工作区内修改」时不显示；切到其他模式会重新出现 */
-[data-slot="conversation.input.permission"]:has(button[aria-label$="工作区内修改"]) { display: none !important; }
+[data-slot="conversation.input.permission"]:has(button${anyLabel("$", TEXT.workspaceWrite)}) { display: none !important; }
 /* 精简第二档：入口已收进 Pod 菜单和右上「···」，隐藏原生入口（仍在页面里，菜单通过代理点击使用它们） */
-nav[aria-label="全局面板"], [data-slot="settings.launcher"] { display: none !important; }
+${NATIVE.panels}, [data-slot="settings.launcher"] { display: none !important; }
 /* 页签行不能 display:none：dsh 按可用宽度把放不下的视图挤进溢出菜单，宽度为 0 时「轨迹」等会消失。压成 0 高且不可见，宽度照留 */
 div:has(> [data-conversation-tabs]) { height: 0 !important; min-height: 0 !important; overflow: hidden !important; visibility: hidden !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
-div:has(> [data-schedule-reminder-entry]), span:has(> button[aria-label="更多操作"]), [data-sidebar-right-expand] { display: none !important; }
+div:has(> [data-schedule-reminder-entry]), [data-slot="conversation.session.header.utilities"] span:has(> ${NATIVE.moreOps}), [data-sidebar-right-expand] { display: none !important; }
 /* 回复下方的操作行和右侧轮次导航：悬停或键盘聚焦时才出现 */
 @media (hover: hover) {
 	[data-actions-reveal] [data-clock] { opacity: 0; transition: opacity .18s ease; }
 	[data-actions-reveal]:hover [data-clock], [data-actions-reveal]:focus-within [data-clock] { opacity: 1; }
-	nav[aria-label="轮次导航"] { opacity: 0; transition: opacity .2s ease; }
-	nav[aria-label="轮次导航"]:hover, nav[aria-label="轮次导航"]:focus-within { opacity: 1; }
+	${NATIVE.turnNav} { opacity: 0; transition: opacity .2s ease; }
+	${NATIVE.turnNav}:hover, ${NATIVE.turnNav}:focus-within { opacity: 1; }
 }
 
 .cc-fish {
@@ -509,10 +527,10 @@ html[data-cc-booting] body::after {
 }
 @keyframes cc-boot { 50% { transform: scale(.88); opacity: .55; } }
 [data-slot="sidebar"] > [class*="_collapsed"] [class*="_footArea"] { display: none !important; }
-button[aria-label="打开侧边栏"]:has(.cc-pod-wrap) { background: transparent !important; pointer-events: none; }
-button[aria-label="打开侧边栏"]:has(.cc-pod-wrap) > :not([class*="_railMark"]) { display: none !important; }
+${NATIVE.railToggle} { background: transparent !important; pointer-events: none; }
+${NATIVE.railToggle} > :not([class*="_railMark"]) { display: none !important; }
 /* dsh 在悬停切换按钮时把 railMark 设为 display:none、改显示展开图标；Pod 在 railMark 里，必须一直显示，否则一悬停就消失、点不中 */
-button[aria-label="打开侧边栏"]:has(.cc-pod-wrap) [class*="_railMark"] { display: inline-flex !important; }
+${NATIVE.railToggle} [class*="_railMark"] { display: inline-flex !important; }
 .cc-header-more { width: 34px; height: 34px; border-radius: 50%; background: transparent; transition: background .15s; }
 .cc-header-more:hover, .cc-header-more[aria-expanded="true"] { background: var(--dsw-alias-interactive-bg-hover, #eef1fb); }
 [class*="_collapsed"] .cc-pod-wrap, [data-sidebar-collapsed="true"] .cc-header-more {
@@ -1156,7 +1174,7 @@ ${MID_RESPONSE} { content-visibility: visible !important; }
 [data-turn-trigger] [class*="_icon"] svg { width: 12px; height: 12px; }
 [data-turn-trigger] [class*="_time"] { margin-left: 2px; opacity: .8; font-size: 12px; }
 /* 点左上角 Pod 弹的是菜单，原生「打开侧边栏」提示不对题（手机上点一下也会冒出来），全部不显示 */
-[role="tooltip"][aria-label^="打开侧边栏"] { display: none !important; }
+[role="tooltip"]${anyLabel("^", TEXT.openSidebar)} { display: none !important; }
 /* 手机上没有快捷键，提示不带 aria-label，上面那条认不出来；触屏设备本来也没有悬停，提示一律不显示 */
 @media (hover: none) { [role="tooltip"] { display: none !important; } }
 /* 兜底：不管怎么触发（手机上先点输入框再点 Pod 也会冒），紧跟在含 Pod 的按钮后面的提示都不显示 */
@@ -1323,7 +1341,7 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 				// MutationObserver 本身按批回调；读一次只是一次查询，值不变时 setState 不触发渲染。
 				// 不用 requestAnimationFrame 合并：页面在后台时 rAF 暂停，角标会停在旧值。
 				const read = () => {
-					const label = document.querySelector('[data-composer-dock] button[aria-label^="上下文已用"]')?.getAttribute("aria-label") ?? "";
+					const label = document.querySelector(`[data-composer-dock] ${NATIVE.context}`)?.getAttribute("aria-label") ?? "";
 					const match = label.match(/(\d+(?:\.\d+)?)\s*%/);
 					const next = match ? Number(match[1]) : null;
 					setPercent((prev) => prev === next ? prev : next);
@@ -1707,12 +1725,12 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 		/** 代理点击：打开一个被隐藏的原生菜单按钮，再点其中以 text 开头的菜单项（dsh 没有公开对应接口时用）。 */
 		const PROXY_TRIES = 20;
 		const PROXY_STEP_MS = 25;
-		function proxyMenuItem(trigger, text) {
+		function proxyMenuItem(trigger, texts) {
 			if (trigger === null || trigger === undefined) return;
 			trigger.click();
 			let tries = 0;
 			const pick = () => {
-				const item = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((el) => (el.textContent ?? "").trim().startsWith(text));
+				const item = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((el) => texts.some((text) => (el.textContent ?? "").trim().startsWith(text)));
 				if (item !== undefined) item.click();
 				else if (++tries < PROXY_TRIES) setTimeout(pick, PROXY_STEP_MS);
 			};
@@ -1725,7 +1743,7 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 		 */
 		function panelItems(openPanel) {
 			// 带 aria-haspopup 的是原生「更多」（浏览/创建插件的小菜单），不是面板，不列
-			const rows = [...document.querySelectorAll('nav[aria-label="全局面板"] button[aria-label]:not([aria-haspopup])')];
+			const rows = [...document.querySelectorAll(`${NATIVE.panels} button[aria-label]:not([aria-haspopup])`)];
 			if (rows.length === 0) {
 				return [
 					{ label: "插件", onSelect: () => openPanel("plugins") },
@@ -1777,8 +1795,8 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			if (reminder !== null) others.push({ label: reminder.getAttribute("aria-label") ?? "提醒", onSelect: () => reminder.click() });
 			const expand = header.querySelector("[data-sidebar-right-expand]");
 			if (expand !== null) others.push({ label: "打开右侧栏", onSelect: () => expand.click() });
-			const moreOps = header.querySelector('button[aria-label="更多操作"]');
-			if (moreOps !== null) others.push({ label: "下载 Session 日志", onSelect: () => proxyMenuItem(moreOps, "下载 Session 日志") });
+			const moreOps = header.querySelector(`[data-slot="conversation.session.header.utilities"] ${NATIVE.moreOps}`);
+			if (moreOps !== null) others.push({ label: "下载 Session 日志", onSelect: () => proxyMenuItem(moreOps, TEXT.downloadLog) });
 			return tabs.length > 0 && others.length > 0 ? [...tabs, "sep", ...others] : [...tabs, ...others];
 		}
 
@@ -3496,7 +3514,7 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 				},
 				// 设置没有公开接口（只注册了快捷键），代理侧栏账号菜单里的「设置」项
 				openSettings: () => {
-					proxyMenuItem(document.querySelector('[data-slot="settings.launcher"] button[aria-haspopup="menu"]'), "设置");
+					proxyMenuItem(document.querySelector('[data-slot="settings.launcher"] button[aria-haspopup="menu"]'), TEXT.settings);
 				}
 			});
 			const dockActions = () => ({
