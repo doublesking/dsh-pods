@@ -144,7 +144,7 @@ Pod 会话 ── mcp__browser__* ── dsh-mcp-client ── ~/mcp/run.sh（bw
 | 层 | 位置 | 性质 | 谁写 |
 |---|---|---|---|
 | **会话上下文** | 各会话本身 | 短期，会被压缩 / 换新 | — |
-| **账本（原文层）** | `~/work/.agent-log/YYYY-MM-DD.md`；模块各有 `.agent-log/` | 每件有状态变化的事一行：`- HH:MM \| 事件 \| 证据`，只追加 | 主账本只 Router（Claude Code 运维改动也记一行，标 `[Claude Code]`）；模块账本模块自己 |
+| **账本（原文层）** | `~/work/.agent-log/YYYY-MM-DD.md`；模块各有 `.agent-log/` | 每件有状态变化的事一条：按 `## 上午/下午/晚上` 分时段；主行 `- HH:MM \| 事件 \| 证据`（事件 ≤ 40 字），细节放缩进子项（≤ 2 条、每条 ≤ 60 字）；只追加 | 主账本只 Router（Claude Code 运维改动也记一行，标 `[Claude Code]`）；模块账本模块自己 |
 | **记忆（摘要层）** | `~/work/memory/`，一事一文件 + `INDEX.md` | 长期事实、偏好、决定、教训；和账本冲突时**以账本为准** | **只有 Router** |
 | **候选** | 模块的 `memory-candidates.md`；Worker 回执末尾「记忆候选」 | 待 Router 取舍；`!` 开头为必须当晚处理 | 模块 / Worker |
 | **复盘** | `~/work/review/YYYY-MM-DD.md` | 每晚四段：做成了 / 没做完 / 学到的 / 明天到点的 | Router |
