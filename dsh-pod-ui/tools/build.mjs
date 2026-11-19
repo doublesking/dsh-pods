@@ -1,0 +1,36 @@
+// 构建 lib/client.js：把 assets/*.png 与 theme-pour 模块内嵌进 src/client.src.js，输出 lib/client.js（dsh ModuleLoader 格式）。
+// 用法：node tools/build.mjs
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const assetsDir = join(root, "assets");
+const REQUIRED = ["idle-body", "idle-tail", "idle-blink-eyes", "think-body", "think-tail", "dispatch-body", "dispatch-tail"];
+
+const assets = {};
+for (const file of readdirSync(assetsDir).filter((f) => f.endsWith(".png")).sort()) {
+	assets[basename(file, ".png")] = `data:image/png;base64,${readFileSync(join(assetsDir, file)).toString("base64")}`;
+}
+const missing = REQUIRED.filter((key) => !(key in assets));
+if (missing.length > 0) throw new Error(`missing assets: ${missing.join(", ")}`);
+
+function stripEsmExports(code) {
+	return code
+		.replace(/^export\s+(?=(?:async\s+)?function\b|const\b|let\b|var\b|class\b)/gm, "")
+		.replace(/^export\s*\{[^}]*\};?\s*$/gm, "");
+}
+
+const bundledPour = stripEsmExports(readFileSync(join(root, "src", "theme-pour.js"), "utf8"));
+
+const source = readFileSync(join(root, "src", "client.src.js"), "utf8");
+if (source.split("/*__ASSETS__*/").length !== 2) throw new Error("expected exactly one /*__ASSETS__*/ placeholder");
+if (source.split("/*__THEME_POUR__*/").length !== 2) throw new Error("expected exactly one /*__THEME_POUR__*/ placeholder");
+
+const picked = Object.fromEntries(REQUIRED.map((key) => [key, assets[key]]));
+const out = source
+	.replace("/*__ASSETS__*/", JSON.stringify(picked))
+	.replace("/*__THEME_POUR__*/", () => bundledPour);
+
+writeFileSync(join(root, "lib", "client.js"), out);
+process.stdout.write(`lib/client.js ${(out.length / 1024).toFixed(0)} KB, assets: ${REQUIRED.join(", ")}\n`);

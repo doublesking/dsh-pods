@@ -1,0 +1,25 @@
+{
+  "name": "pod-muse-nudge",
+  "description": "Pod 的服务端小插件：muse/tasks/ 里出现未登记的新契约时，给 Surf 会话投递一条固定消息。不碰 Pod UI。",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -1,0 +1,7 @@
+# Pod 唯一入口 UI：接管侧栏品牌位，所以停用官方品牌行；再插入本插件的一行。
+- id: ui-brand-official
+  disabled: true
+
+- insert:
+    - id: pod-ui
+      name: dsh-pod-ui
