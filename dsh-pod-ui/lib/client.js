@@ -1156,6 +1156,8 @@ body[data-ds-dark-theme] {
 	--cc-accent: #2F6BFF;
 	background-color: #060609 !important;
 }
+/* 代码块：dsh 深色主题给 <pre> 单独铺了一层不透明的近黑底（#1b1b1c），盖住了外层代码卡片的 Glow 磨砂玻璃；让它透出卡片 */
+.md-code-block pre[class*="_plain"], .md-code-block pre[class*="_highlighted"] { background: transparent !important; }
 /* 漂浮微光背景场（右侧/主对话区）+ 磨砂玻璃卡片质感（Glow 风格）。
    只画在最外层的布局框上：对话区（ChatView）和轮次导航的类名也带 _frame，各画一层会按自身尺寸定位光斑，载入历史时对话区只有一行高，就成了一条与主区域割裂的色带 */
 [data-slot="root"] > [class*="_frame"] {
