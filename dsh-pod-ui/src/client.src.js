@@ -12,6 +12,101 @@ window.__ModuleLoader__.load({
 		const ASSETS = /*__ASSETS__*/;
 /*__THEME_POUR__*/
 		const themePour = createThemePour();
+/*__ATTACHMENT_KEEPER__*/
+		// 输入框附件暂存：dsh 切换会话时会丢掉未发送的附件（草稿只存文字），Pod 记住用户加进来的文件，切回会话时重新加回
+		const attachmentKeeper = createAttachmentKeeper();
+		const SESSION_ATTR = "data-conversation-session";
+		let restoringAttachments = false;
+		function sessionOfNode(node) {
+			const el = node instanceof Element ? node : node?.parentElement ?? null;
+			return el?.closest(`[${SESSION_ATTR}]`)?.getAttribute(SESSION_ATTR) ?? null;
+		}
+		function readAttachmentRail(root) {
+			const slot = root.querySelector('[data-composer-card] [data-slot="conversation.input.attachments"]');
+			if (slot === null) return null;
+			return {
+				names: [...slot.querySelectorAll('[class*="_card"][title]')].map((el) => el.getAttribute("title") ?? ""),
+				images: slot.querySelectorAll('[class*="_imageItem"]').length
+			};
+		}
+		/** 记下用户从文件选择、拖放、粘贴加进输入框的文件；归到输入框所在的会话（拖到页面别处时归到唯一的输入框） */
+		function startAttachmentKeeper() {
+			const inComposer = (target) => (target instanceof Element ? target : target?.parentElement ?? null)?.closest("[data-composer-card]") != null;
+			const composerSession = (target) => {
+				if (inComposer(target)) return sessionOfNode(target);
+				const cards = document.querySelectorAll("[data-composer-card]");
+				return cards.length === 1 ? sessionOfNode(cards[0]) : null;
+			};
+			const onChange = (event) => {
+				const input = event.target;
+				if (restoringAttachments || !(input instanceof HTMLInputElement) || input.type !== "file" || !inComposer(input)) return;
+				attachmentKeeper.intake(sessionOfNode(input), [...(input.files ?? [])]);
+			};
+			const onDrop = (event) => {
+				const files = [...(event.dataTransfer?.items ?? [])]
+					.filter((item) => item.kind === "file" && item.webkitGetAsEntry?.()?.isDirectory !== true)
+					.map((item) => item.getAsFile())
+					.filter((file) => file !== null);
+				if (files.length > 0) attachmentKeeper.intake(composerSession(event.target), files);
+			};
+			const onPaste = (event) => {
+				const files = [...(event.clipboardData?.files ?? [])];
+				if (files.length > 0 && inComposer(event.target)) attachmentKeeper.intake(sessionOfNode(event.target), files);
+			};
+			document.addEventListener("change", onChange, true);
+			document.addEventListener("drop", onDrop, true);
+			document.addEventListener("paste", onPaste, true);
+			return () => {
+				document.removeEventListener("change", onChange, true);
+				document.removeEventListener("drop", onDrop, true);
+				document.removeEventListener("paste", onPaste, true);
+			};
+		}
+		/** 输入框挂在这个会话上时：先把丢掉的附件加回去，之后跟着附件栏更新（删掉、发送的不再保留） */
+		function useAttachmentKeeper(sessionId, anchorRef) {
+			useEffect(() => {
+				const root = anchorRef.current?.closest(`[${SESSION_ATTR}]`) ?? null;
+				if (root === null || sessionId === undefined || root.getAttribute(SESSION_ATTR) !== sessionId) return undefined;
+				const current = () => root.isConnected && root.getAttribute(SESSION_ATTR) === sessionId;
+				const observer = new MutationObserver(() => {
+					if (!current()) return;
+					const rail = readAttachmentRail(root);
+					if (rail !== null) attachmentKeeper.reconcile(sessionId, rail);
+				});
+				let timer;
+				let tries = 0;
+				const restore = () => {
+					const rail = readAttachmentRail(root);
+					const input = root.querySelector('[data-composer-card] input[type="file"]');
+					if ((rail === null || input === null) && ++tries < 20) {
+						timer = setTimeout(restore, 150);
+						return;
+					}
+					if (rail !== null && input !== null && current()) {
+						const files = attachmentKeeper.restorePlan(sessionId, rail);
+						if (files.length > 0) {
+							const transfer = new DataTransfer();
+							for (const file of files) transfer.items.add(file);
+							restoringAttachments = true;
+							try {
+								input.files = transfer.files;
+								input.dispatchEvent(new Event("change", { bubbles: true }));
+							} finally {
+								restoringAttachments = false;
+							}
+						}
+					}
+					const card = root.querySelector("[data-composer-card]");
+					if (card !== null) observer.observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ["title"] });
+				};
+				restore();
+				return () => {
+					clearTimeout(timer);
+					observer.takeRecords();
+					observer.disconnect();
+				};
+			}, [sessionId]);
+		}
 		const PLUGIN_ID = "dsh-pod-ui";
 		const SUBAGENT_CHAT_ADDRESS = "dsh-resource://subagentchat/session/";
 		const DISPATCH_FLASH_MS = 1600;
@@ -3135,6 +3230,7 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 
 		function DockOverlay({ sessionId, useSessions, useSessionStatus, openWorker, stopWorker, refreshCatalog, openRouter }) {
 			const anchorRef = useRef(null);
+			useAttachmentKeeper(sessionId, anchorRef);
 			const hasSessions = typeof useSessions === "function";
 			const origin = hasSessions ? useSessions((s) => s.byId?.[sessionId]?.origin) : void 0;
 			const catalog = hasSessions ? useSessions((s) => s.projectionsBySession?.[sessionId]?.values?.subagentCatalog) : void 0;
@@ -3402,6 +3498,7 @@ html[data-cc-keyboard], html[data-cc-keyboard] body { height: var(--cc-vvh) !imp
 			}, "pod-ui: styles");
 			ctx.effect(startResponseReveal, "pod-ui: response reveal");
 			ctx.effect(startKeyboardFit, "pod-ui: keyboard fit");
+			ctx.effect(startAttachmentKeeper, "pod-ui: keep composer attachments");
 			ctx.effect(() => () => {
 				themePour.dispose();
 			}, "pod-ui: theme pour");
