@@ -799,7 +799,11 @@ function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 15000 } = 
 			const slot = root.querySelector('[data-composer-card] [data-slot="conversation.input.attachments"]');
 			if (slot === null) return null;
 			const names = [...slot.querySelectorAll('[class*="_card"][title]')].map((el) => el.getAttribute("title") ?? "");
-			const images = await Promise.all([...slot.querySelectorAll('[class*="_imageItem"]')].map((item) => imageSize(item.querySelector("img"))));
+			const imgs = [...slot.querySelectorAll('[class*="_imageItem"]')].map((item) => item.querySelector("img"));
+			// 删掉或发出的图片，dsh 会回收它的预览地址；只留当前附件栏里还在的
+			const live = new Set(imgs.map((img) => img?.currentSrc || img?.src || ""));
+			for (const src of imageSizes.keys()) if (!live.has(src)) imageSizes.delete(src);
+			const images = await Promise.all(imgs.map(imageSize));
 			return { names, images };
 		}
 		/** 记下用户从文件选择、拖放、粘贴加进输入框的文件；归到输入框所在的会话（拖到页面别处时归到唯一的输入框） */
