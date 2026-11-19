@@ -591,25 +591,13 @@ body[data-ds-dark-theme] [data-composer-overlay] [class*="_dialog"] {
 	border: 1px solid rgba(129, 148, 255, .28) !important;
 	box-shadow: 0 22px 52px -14px rgba(0, 0, 0, .72), 0 0 26px -10px rgba(47, 107, 255, .36), 0 1px 0 rgba(244, 242, 248, .12) inset !important;
 }
-/* 存在附件气泡时，「+」指令弹窗上移避开附件栏，互不遮挡 */
-[data-composer-card]:has([data-slot="conversation.input.attachments"] [class*="_rail"]) [data-composer-overlay] [class*="_menu"] {
-	bottom: calc(100% + 48px) !important;
-}
-
-/* 附件栏悬浮为输入框上方的紧凑小气泡，不再挤占输入区域 */
-[data-composer-card]:has([data-slot="conversation.input.attachments"] [class*="_rail"]) { margin-top: 46px; }
-[data-composer-card][data-cc-bubbles]:has([data-slot="conversation.input.attachments"] [class*="_rail"]) { margin-top: 94px; }
-[data-composer-card] [data-slot="conversation.input.attachments"]:has([class*="_rail"]) {
-	position: absolute !important; left: 8px !important; right: 8px !important; bottom: calc(100% + 8px) !important;
-	z-index: 25 !important; margin: 0 !important; padding: 0 !important; width: auto !important; flex: none !important;
-	pointer-events: none;
-}
-[data-composer-card][data-cc-bubbles] [data-slot="conversation.input.attachments"]:has([class*="_rail"]) {
-	bottom: calc(100% + 52px) !important;
+/* 附件栏：在卡片里单独占最上面一行，卡片随之长高，不挤占右侧输入区的宽度。
+   slot 外层带内联 display: contents，自身不成盒（定位、宽度都不生效），所以排版写在它里面的 rail 上：rail 直接成为卡片的 flex 项 */
+[data-composer-card] [data-slot="conversation.input.attachments"] > [class*="_rail"] {
+	order: 0; flex: 0 0 100%; min-width: 0; max-width: 100%; box-sizing: border-box; margin: 0 !important; padding: 2px 2px 2px 0 !important;
 }
 [data-composer-card] [data-slot="conversation.input.attachments"] [class*="_rail"] {
-	margin: 0 !important; padding: 2px 0 !important; background: transparent !important; border: 0 !important;
-	pointer-events: auto;
+	margin: 0 !important; background: transparent !important; border: 0 !important;
 }
 [data-composer-card] [data-slot="conversation.input.attachments"] [class*="_card"] {
 	display: inline-flex !important; align-items: center !important; gap: 6px !important;
