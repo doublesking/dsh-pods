@@ -43,6 +43,40 @@ window.__ModuleLoader__.load({
 				paint
 			};
 		})();
+		// 设置 →「个人资料」里填的显示名，存在本机；左下角的头像和名字跟着它更新
+		const PROFILE_KEY = "cc-profile-name";
+		const profileStore = (() => {
+			const listeners = new Set();
+			let value = "";
+			try {
+				value = normalizeDisplayName(localStorage.getItem(PROFILE_KEY) ?? "");
+			} catch {}
+			const emit = () => {
+				for (const listener of listeners) listener();
+			};
+			addEventListener("storage", (event) => {
+				if (event.key !== PROFILE_KEY) return;
+				value = normalizeDisplayName(event.newValue ?? "");
+				emit();
+			});
+			return {
+				get: () => value,
+				set: (next) => {
+					value = normalizeDisplayName(next);
+					try {
+						if (value === "") localStorage.removeItem(PROFILE_KEY);
+						else localStorage.setItem(PROFILE_KEY, value);
+					} catch {}
+					emit();
+				},
+				subscribe: (listener) => {
+					listeners.add(listener);
+					return () => listeners.delete(listener);
+				}
+			};
+		})();
+		// 主会话 id：BrandMark 一直挂着，记下来给左下角菜单读账本和记忆用
+		let knownRouterId = null;
 		// 输入框附件暂存：dsh 切换会话时会丢掉未发送的附件（草稿只存文字），Pod 记住用户加进来的文件，切回会话时重新加回
 		const attachmentKeeper = createAttachmentKeeper();
 		const SESSION_ATTR = "data-conversation-session";
@@ -1089,9 +1123,38 @@ ${RESPONSE_MD}[data-cc-typing]::after {
 .cc-me-btn:hover, .cc-me-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .62); border-color: rgba(47, 107, 255, .16); box-shadow: 0 2px 8px -4px rgba(47, 107, 255, .24); }
 [data-ds-dark-theme] .cc-me-btn:hover, [data-ds-dark-theme] .cc-me-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .08); border-color: rgba(129, 148, 255, .24); box-shadow: 0 2px 10px -4px rgba(129, 148, 255, .32); }
 .cc-me-btn:focus-visible { outline: 2px solid #4d6bfe; outline-offset: 2px; }
-.cc-menu-head { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 6px 10px 8px; }
-.cc-menu-head .cc-me-av { grid-row: 1 / 3; width: 34px; height: 34px; font-size: 12px; }
-.cc-menu-head b { font-weight: 600; font-size: 14px; }
+/* 左下角头像菜单：字小一号、行距紧一点 */
+.cc-menu-compact { min-width: 188px; padding: 5px; font-size: 13px; line-height: 1.35; }
+.cc-menu-compact button { padding: 6px 9px; }
+.cc-menu-compact small { font-size: 11px; }
+.cc-menu-compact .cc-menu-sep { margin: 4px 6px; }
+/* 账本 / 记忆只读查看 */
+.cc-reader-mask { position: fixed; inset: 0; z-index: 1001; display: grid; place-items: center; padding: 24px; background: rgba(15, 20, 40, .18); animation: cc-rise .2s ease-out; }
+.cc-reader {
+	display: flex; flex-direction: column; width: min(720px, 100%); max-height: min(78dvh, 820px); border-radius: 16px; overflow: hidden;
+	background: rgba(255, 255, 255, .82); backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4);
+	border: .5px solid rgba(47, 107, 255, .16); box-shadow: 0 24px 60px -24px rgba(20, 30, 80, .45); color: var(--dsw-alias-label-primary, #1b2240);
+}
+[data-ds-dark-theme] .cc-reader { background: rgba(30, 32, 44, .82); border-color: rgba(129, 148, 255, .22); color: var(--dsw-alias-label-primary, #f9fafb); }
+.cc-reader header { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 12px 12px 10px 18px; border-bottom: .5px solid var(--dsw-alias-border-l2, #0000001a); }
+.cc-reader header b { font-size: 14px; font-weight: 600; }
+.cc-reader header small { grid-row: 2; font-size: 11px; opacity: .6; }
+.cc-reader header .cc-icon-btn { grid-row: 1 / 3; grid-column: 2; width: 30px; height: 30px; font-size: 18px; }
+.cc-reader-text { margin: 0; padding: 14px 18px 18px; overflow: auto; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; user-select: text; }
+.cc-reader-note { margin: 0; padding: 18px; font-size: 13px; opacity: .65; }
+/* 设置 →「个人资料」 */
+.cc-profile { display: grid; gap: 16px; max-width: 420px; font-size: 13px; }
+.cc-profile-card { display: flex; align-items: center; gap: 10px; }
+.cc-profile-card b { display: block; font-size: 14px; font-weight: 600; }
+.cc-profile-card small, .cc-profile-field small { display: block; font-size: 11px; opacity: .6; }
+.cc-profile-field { display: grid; gap: 6px; }
+.cc-profile-field span { font-weight: 500; }
+.cc-profile-field input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l3, #d9deec); background: var(--dsw-alias-bg-base, #fff); color: inherit; font: inherit; }
+.cc-profile-field input:focus { outline: 2px solid #4d6bfe; outline-offset: 0; border-color: transparent; }
+.cc-profile-actions { display: flex; gap: 8px; }
+.cc-profile-actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--dsw-alias-border-l3, #d9deec); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.cc-profile-actions .cc-profile-save { background: #4d6bfe; border-color: #4d6bfe; color: #fff; }
+.cc-profile-actions button[disabled] { opacity: .45; cursor: default; }
 .cc-icon-btn { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid transparent; border-radius: 50%; corner-shape: round; background: transparent; color: var(--dsw-alias-label-secondary, #5d6480); cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s; }
 .cc-icon-btn:hover { background: rgba(255, 255, 255, .62); border-color: rgba(47, 107, 255, .16); box-shadow: 0 2px 8px -4px rgba(47, 107, 255, .24); }
 [data-ds-dark-theme] .cc-icon-btn:hover { background: rgba(255, 255, 255, .08); border-color: rgba(129, 148, 255, .24); box-shadow: 0 2px 10px -4px rgba(129, 148, 255, .32); }
@@ -1514,6 +1577,26 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-message-attach
 html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-message-attachments] button[data-variant] { border-color: #0000001a !important; box-shadow: none !important; }
 html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-av { background: #f5f6f7; border-color: #0000001a; box-shadow: none; color: #0f1115; }
 html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn[aria-expanded="true"], html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-icon-btn:hover { background: #2631480f; border-color: transparent; box-shadow: none; }
+/* 经典深色：dsh 原生深色，盖掉 Glow 深色的磨砂和光晕 */
+html[data-cc-skin="classic"] body[data-ds-dark-theme] {
+	--dsw-alias-bg-base: var(--dsw-static-neutral-bluish-950, rgb(21, 21, 23)) !important;
+	--dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-875, rgb(35, 35, 36)) !important;
+	--dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-850, rgb(44, 44, 46)) !important;
+	--dsw-alias-border-l2: rgba(255, 255, 255, .12) !important;
+	--dsw-alias-border-l3: rgba(255, 255, 255, .16) !important;
+	background: var(--dsw-static-neutral-bluish-950, rgb(21, 21, 23)) !important;
+}
+html[data-cc-skin="classic"] body[data-ds-dark-theme] [data-slot="root"] > [class*="_frame"] { background-color: var(--dsw-static-neutral-bluish-950, rgb(21, 21, 23)) !important; background-image: none !important; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] [class*="_header"]:has(> [data-slot="conversation.session.header"]) { border-bottom-color: rgba(255, 255, 255, .06); }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] [data-slot="sidebar"] > [class*="_root"] { background: var(--dsw-static-neutral-bluish-900, rgb(27, 27, 28)) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border-right-color: rgba(255, 255, 255, .06) !important; box-shadow: none !important; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] [data-slot="sidebar-right"] > * { background-color: var(--dsw-static-neutral-bluish-950, rgb(21, 21, 23)) !important; backdrop-filter: none; -webkit-backdrop-filter: none; border-left-color: rgba(255, 255, 255, .06); }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] [data-composer-card], html[data-cc-skin="classic"] body[data-ds-dark-theme] [data-composer-card]:focus-within { background: var(--dsw-static-neutral-bluish-875, rgb(35, 35, 36)) !important; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: rgba(255, 255, 255, .12) !important; box-shadow: none !important; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-menu, html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-reader,
+html[data-cc-skin="classic"] body[data-ds-dark-theme] [data-composer-overlay] :is([role="listbox"], [role="menu"], [class*="_menu"], [class*="_panel"], [class*="_dialog"]) { background: var(--dsw-static-neutral-bluish-850, rgb(44, 44, 46)) !important; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: rgba(255, 255, 255, .12) !important; box-shadow: 0 16px 40px -18px rgba(0, 0, 0, .6) !important; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] ${USER_BUBBLE} { background: var(--dsw-static-neutral-bluish-850, rgb(44, 44, 46)) !important; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid transparent !important; box-shadow: none !important; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] ${RESPONSE_MD} > :not(hr, h1, h2, h3, h4, h5, h6) { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid rgba(255, 255, 255, .1); box-shadow: none; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-av { background: var(--dsw-static-neutral-bluish-800, rgb(53, 54, 56)); border-color: rgba(255, 255, 255, .12); box-shadow: none; color: var(--dsw-static-neutral-bluish-50, rgb(249, 250, 251)); }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn[aria-expanded="true"], html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-icon-btn:hover { background: rgba(255, 255, 255, .08); border-color: transparent; box-shadow: none; }
 `;
 
 		/** Parse a summary timestamp (number or ISO string) into epoch ms, or NaN. */
@@ -1960,7 +2043,7 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 		const CHEVRON_ICON = h("svg", { className: "cc-chevron", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M6 3.5l4.5 4.5L6 12.5" }));
 		const CHECK_ICON = h("svg", { className: "cc-check", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M3.5 8.5l3 3 6-7" }));
 		/** 下拉菜单：items 为 { label, hint?, disabled?, checked?, onSelect }（带 checked 的是单选项）、{ head: 元素 } 或 "sep"；align 为 "right" 时右对齐锚点，placement 为 "up" 时向上弹出。 */
-		function PopMenu({ anchor, onClose, items, align, placement }) {
+		function PopMenu({ anchor, onClose, items, align, placement, className }) {
 			const menuRef = useRef(null);
 			useEffect(() => {
 				if (anchor === null) return void 0;
@@ -1983,11 +2066,9 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 				: align === "right" ? { right: window.innerWidth - rect.right, top: rect.bottom + 8 } : { left: rect.left, top: rect.bottom + 8 };
 			// portal 里的 React 事件仍沿组件树冒泡到宿主按钮（品牌按钮的 onClick 会新建会话），必须在菜单根上拦住。
 			const stop = (event) => event.stopPropagation();
-			return ReactDOM.createPortal(h("div", { ref: menuRef, className: "cc-menu", role: "menu", style, onClick: stop, onPointerDown: stop, onKeyDown: stop },
+			return ReactDOM.createPortal(h("div", { ref: menuRef, className: className ? `cc-menu ${className}` : "cc-menu", role: "menu", style, onClick: stop, onPointerDown: stop, onKeyDown: stop },
 				items.map((item, index) => item === "sep"
 					? h("div", { key: `sep-${index}`, className: "cc-menu-sep", role: "separator" })
-					: item.head !== undefined
-					? h("div", { key: `head-${index}`, className: "cc-menu-head" }, item.head)
 					: h("button", {
 						key: item.label,
 						role: item.checked === undefined ? "menuitem" : "menuitemradio",
@@ -2202,6 +2283,7 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 				if (matchMedia(EXPAND_MIN_WIDTH).matches) expandSidebar();
 			}, [expandSidebar]);
 			const routerId = typeof useSessions === "function" ? useSessions((s) => pickRouterId(s.byId)) : null;
+			knownRouterId = routerId ?? knownRouterId;
 			useEffect(() => {
 				// 等认领时由 beginPending 写「向 <模块> 提问」，这里不覆盖
 				if (pendingBind !== null) return;
@@ -2562,8 +2644,7 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 		}
 
 		// 左下角的你：只有一个用户（私人部署），名字和缩写写死
-		const OWNER = { initials: "DS", name: "Doubles" };
-		const SUN_ICON = h("svg", { width: 17, height: 17, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", "aria-hidden": true },
+				const SUN_ICON = h("svg", { width: 17, height: 17, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", "aria-hidden": true },
 			h("circle", { cx: 10, cy: 10, r: 2.6 }), h("path", { d: "M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" }));
 		const MOON_ICON = h("svg", { width: 17, height: 17, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinejoin: "round", "aria-hidden": true },
 			h("path", { d: "M16 12.2A6.5 6.5 0 0 1 7.8 4a6.5 6.5 0 1 0 8.2 8.2z" }));
@@ -2603,29 +2684,93 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 		const GATE_PROBE_MS = 4000;
 
 		/** 侧栏底部：头像 + 用户名（点开账号菜单）+ 浅色/深色注水切换（跟着当前实际配色切到另一种；dsh 的「跟随系统」在设置里还能选回来）。 */
-		function SideFoot({ wide, theme, subscribeTheme, openSettings }) {
+		/** 账本 / 记忆的只读查看：盖在页面上的磨砂卡片，Esc 或点外面关闭；没有任何写入口。 */
+		function ReadOnlyReader({ doc, onClose }) {
+			useEffect(() => {
+				if (doc === null) return void 0;
+				const close = (event) => {
+					if (event.key === "Escape") onClose();
+				};
+				document.addEventListener("keydown", close, true);
+				return () => document.removeEventListener("keydown", close, true);
+			}, [doc, onClose]);
+			if (doc === null) return null;
+			const body = doc.error ? h("p", { className: "cc-reader-note" }, "读取失败，稍后再试") : doc.text === null ? h("p", { className: "cc-reader-note" }, "正在读取…") : h("pre", { className: "cc-reader-text" }, doc.text);
+			return ReactDOM.createPortal(h("div", { className: "cc-reader-mask", onPointerDown: (event) => {
+				if (event.target === event.currentTarget) onClose();
+			} },
+				h("section", { className: "cc-reader", role: "dialog", "aria-modal": true, "aria-label": doc.title },
+					h("header", null,
+						h("b", null, doc.title),
+						h("small", null, `${doc.path} · 只读`),
+						h("button", { type: "button", className: "cc-icon-btn", "aria-label": "关闭", title: "关闭", onClick: onClose }, "×")),
+					body)), document.body);
+		}
+
+		async function listFolder(files, sessionId, folder) {
+			try {
+				return unwrap(await files.list(sessionId, folder), `列 ${folder}`).entries ?? [];
+			} catch (error) {
+				// 目录还不存在（比如今天还没写过账本）就当空的
+				if (/ENOENT|not\s*found|不存在/i.test(String(error?.message ?? error))) return [];
+				throw error;
+			}
+		}
+
+		function SideFoot({ wide, theme, subscribeTheme, openSettings, files, useSessions }) {
 			const scheme = useSyncExternalStore(subscribeTheme, () => theme.getTheme().active.colorScheme);
 			const skin = useSyncExternalStore(skinStore.subscribe, skinStore.get);
+			const profileName = useSyncExternalStore(profileStore.subscribe, profileStore.get);
+			const routerId = typeof useSessions === "function" ? useSessions((s) => pickRouterId(s.byId)) : null;
 			const themeBtnRef = useRef(null);
 			const [menuAnchor, setMenuAnchor] = useState(null);
 			const [menuView, setMenuView] = useState("main");
 			const [gate, setGate] = useState(null);
-			useEffect(() => {
-				if (menuAnchor === null) return void 0;
+			const [listing, setListing] = useState(null);
+			const [doc, setDoc] = useState(null);
+			const probe = (onGate) => {
 				let open = true;
 				const controller = new AbortController();
 				const timer = setTimeout(() => controller.abort(), GATE_PROBE_MS);
-				setGate(null);
 				probeGate(controller.signal).then((next) => {
-					if (open) setGate(next);
+					if (open) onGate(next);
 				});
 				return () => {
 					open = false;
 					clearTimeout(timer);
 					controller.abort();
 				};
+			};
+			// 挂上时探一次登录插件，左下角先显示登录用户名；每次打开菜单再探一次（改了用户名、退出登录后跟着变）
+			useEffect(() => probe(setGate), []);
+			useEffect(() => {
+				if (menuAnchor === null) return void 0;
+				return probe(setGate);
 			}, [menuAnchor]);
+			useEffect(() => {
+				if (menuView !== "ledger" && menuView !== "memory") return void 0;
+				const sessionId = routerId ?? knownRouterId;
+				if (sessionId === null || files === undefined) {
+					setListing({ status: "no-router", files: [] });
+					return void 0;
+				}
+				let open = true;
+				setListing({ status: "loading", files: [] });
+				const folder = menuView === "ledger" ? LEDGER_FOLDER : MEMORY_FOLDER;
+				listFolder(files, sessionId, folder).then((entries) => {
+					if (!open) return;
+					const now = new Date();
+					setListing({ status: "ok", files: menuView === "ledger" ? pickLedgerDays(entries, now) : pickRecentMemories(entries, now) });
+				}, (error) => {
+					console.error(`pod-ui: 读 ${folder} 失败`, error);
+					if (open) setListing({ status: "error", files: [] });
+				});
+				return () => {
+					open = false;
+				};
+			}, [menuView, routerId, files]);
 			if (wide === false) return null;
+			const owner = ownerIdentity(profileName, gate);
 			const dark = scheme === "dark";
 			const label = dark ? "切换到浅色" : "切换到深色";
 			const toggleTheme = (originEl) => {
@@ -2636,36 +2781,51 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 					applyTheme: () => theme.setTheme(nextScheme)
 				});
 			};
-			// 主题三选一：配色变了就注水切换；只换浅色皮肤（Glow 浅色 ↔ 经典白）也用同一个注水动画
-			const pickTheme = (id) => {
-				const next = themeChoice(id, skin);
-				if (next.dark === dark && next.skin === skin) return;
+			// 主题只换皮肤（Glow ↔ 经典），浅色/深色不变，也用同一个注水动画
+			const pickSkin = (id) => {
+				const next = skinOfChoice(id);
+				if (next === skin) return;
 				themePour.pour({
 					originEl: themeBtnRef.current,
-					direction: next.dark ? "dark" : "light",
-					applyTheme: () => {
-						skinStore.set(next.skin);
-						if (next.dark !== dark) theme.setTheme(next.dark ? "dark" : "light");
-					}
+					direction: dark ? "dark" : "light",
+					applyTheme: () => skinStore.set(next)
+				});
+			};
+			const openDoc = (file) => {
+				const sessionId = routerId ?? knownRouterId;
+				setMenuAnchor(null);
+				setDoc({ title: file.label, path: file.path, text: null, error: false });
+				files.read(sessionId, file.path, {}).then((result) => {
+					const page = unwrap(result, `读 ${file.path}`);
+					setDoc((current) => current?.path === file.path ? { ...current, text: page.text } : current);
+				}).catch((error) => {
+					console.error(`pod-ui: 读 ${file.path} 失败`, error);
+					setDoc((current) => current?.path === file.path ? { ...current, error: true } : current);
 				});
 			};
 			const actions = {
 				theme: () => setMenuView("theme"),
+				ledger: () => setMenuView("ledger"),
+				memory: () => setMenuView("memory"),
 				back: () => setMenuView("main"),
 				settings: () => openSettings?.(),
 				password: () => openSettingsSection(openSettings, GATE_ACCOUNT_SECTION),
 				logout: submitGateLogout
 			};
-			const subtitle = accountSubtitle(gate);
-			const head = {
-				head: [
-					h("span", { key: "av", className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
-					h("b", { key: "name" }, OWNER.name),
-					h("small", { key: "sub" }, subtitle || "\u00a0")
-				]
+			const listed = menuView === "theme"
+				? themeMenuItems({ skin })
+				: menuView === "ledger" || menuView === "memory"
+					? fileMenuItems(menuView, listing)
+					: accountMenuItems({ skin, gate });
+			const onSelect = (item) => {
+				if (item.id.startsWith("theme-")) return () => pickSkin(item.id);
+				if (item.id.startsWith("open:")) {
+					const file = listing?.files.find((f) => `open:${f.path}` === item.id);
+					return () => file && openDoc(file);
+				}
+				return actions[item.id] ?? (() => {});
 			};
-			const listed = menuView === "theme" ? themeMenuItems({ dark, skin }) : accountMenuItems({ dark, skin, gate });
-			const items = [head, "sep", ...listed.map((item) => item === "sep" ? item : { ...item, onSelect: item.id.startsWith("theme-") ? () => pickTheme(item.id) : actions[item.id] })];
+			const items = listed.map((item) => item === "sep" ? item : { ...item, onSelect: onSelect(item) });
 			return h("div", { className: "cc-foot" },
 				h("button", {
 					type: "button",
@@ -2678,10 +2838,47 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 						setMenuAnchor(menuAnchor === null ? event.currentTarget : null);
 					}
 				},
-					h("span", { className: "cc-me-av", "aria-hidden": true }, OWNER.initials),
-					h("span", { className: "cc-me-name" }, OWNER.name)),
+					h("span", { className: "cc-me-av", "aria-hidden": true }, owner.initials),
+					h("span", { className: "cc-me-name" }, owner.name)),
 				h("button", { ref: themeBtnRef, type: "button", className: "cc-icon-btn", "aria-label": label, title: label, onClick: () => toggleTheme(themeBtnRef.current) }, dark ? MOON_ICON : SUN_ICON),
-				h(PopMenu, { anchor: menuAnchor, onClose: () => setMenuAnchor(null), items, placement: "up" }));
+				h(PopMenu, { anchor: menuAnchor, onClose: () => setMenuAnchor(null), items, placement: "up", className: "cc-menu-compact" }),
+				h(ReadOnlyReader, { doc, onClose: () => setDoc(null) }));
+		}
+
+		/** 设置 →「个人资料」：改左下角显示的名字（只存本机，不碰登录账号）。 */
+		function ProfileSection() {
+			const saved = useSyncExternalStore(profileStore.subscribe, profileStore.get);
+			const [draft, setDraft] = useState(saved);
+			const [gate, setGate] = useState(null);
+			useEffect(() => {
+				const controller = new AbortController();
+				probeGate(controller.signal).then(setGate);
+				return () => controller.abort();
+			}, []);
+			useEffect(() => setDraft(saved), [saved]);
+			const preview = ownerIdentity(draft, gate);
+			const fallback = ownerIdentity("", gate).name;
+			const dirty = normalizeDisplayName(draft) !== saved;
+			return h("div", { className: "cc-profile" },
+				h("div", { className: "cc-profile-card" },
+					h("span", { className: "cc-me-av", "aria-hidden": true }, preview.initials),
+					h("div", null, h("b", null, preview.name), h("small", null, "显示在左下角"))),
+				h("label", { className: "cc-profile-field" },
+					h("span", null, "用户名"),
+					h("input", {
+						type: "text",
+						value: draft,
+						maxLength: PROFILE_NAME_MAX * 2,
+						placeholder: fallback,
+						onChange: (event) => setDraft(event.target.value),
+						onKeyDown: (event) => {
+							if (event.key === "Enter" && dirty) profileStore.set(draft);
+						}
+					}),
+					h("small", null, `留空则用${gate?.installed && gate.authenticated && gate.name ? "登录用户名" : "默认名字"}「${fallback}」；只保存在这台设备上。`)),
+				h("div", { className: "cc-profile-actions" },
+					h("button", { type: "button", className: "cc-profile-save", disabled: !dirty, onClick: () => profileStore.set(draft) }, "保存"),
+					saved !== "" ? h("button", { type: "button", className: "cc-profile-reset", onClick: () => profileStore.set("") }, "恢复默认") : null));
 		}
 
 		/** 会话头部：头像 + 名称 + 一行状态（运行中几个 Worker / 主会话说明）。 */
@@ -3959,9 +4156,11 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, ht
 				inject: () => ({
 					theme: ctx.theme,
 					subscribeTheme,
+					files: ctx.remote.workspaceFiles,
 					openSettings: () => proxyMenuItem(document.querySelector('[data-slot="settings.launcher"] button[aria-haspopup="menu"]'), TEXT.settings)
 				})
 			}, SideFoot));
+			ctx.slots.inject("settings.section", () => ctx.slots.register({ name: "settings.section", id: "pod-profile", order: 890, label: () => "个人资料" }, ProfileSection));
 			// 单一插槽里 priority 最低者渲染：原生工作区树是 0，这里用 -10 把它遮住
 			ctx.slots.inject("sidebar.workspaces", () => ctx.slots.register({ name: "sidebar.workspaces", priority: -10, inject: moduleActions }, ModuleList));
 			ctx.slots.inject("conversation.session.header.actions", () => ctx.slots.register({

@@ -1,6 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accountMenuItems, accountSubtitle, activeTheme, normalizeSkin, parseGateStatus, themeChoice, themeMenuItems } from "../src/account-menu.js";
+import {
+	accountMenuItems,
+	fileMenuItems,
+	initialsOf,
+	normalizeDisplayName,
+	normalizeSkin,
+	ownerIdentity,
+	parseGateStatus,
+	pickLedgerDays,
+	pickRecentMemories,
+	skinOfChoice,
+	themeMenuItems
+} from "../src/account-menu.js";
 
 const ids = (items) => items.map((item) => (item === "sep" ? "sep" : item.id));
 
@@ -23,7 +35,7 @@ test("parseGateStatus: plugin status with and without a name", () => {
 
 test("accountMenuItems: password disabled and no sign out without the plugin", () => {
 	const items = accountMenuItems({ dark: false, gate: { installed: false, authenticated: false, name: null } });
-	assert.deepEqual(ids(items), ["theme", "settings", "sep", "password"]);
+	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "settings", "sep", "password"]);
 	const password = items.find((item) => item.id === "password");
 	assert.equal(password.disabled, true);
 	assert.equal(password.hint, "需要先启用登录插件");
@@ -37,48 +49,107 @@ test("accountMenuItems: while checking, password is disabled with a checking hin
 
 test("accountMenuItems: signed in through the plugin enables password and adds sign out", () => {
 	const items = accountMenuItems({ dark: true, gate: { installed: true, authenticated: true, name: "doubles" } });
-	assert.deepEqual(ids(items), ["theme", "settings", "sep", "password", "logout"]);
+	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "settings", "sep", "password", "logout"]);
 	assert.equal(items.find((item) => item.id === "password").disabled, false);
 });
 
-test("accountMenuItems: the theme entry opens a submenu and names the current theme", () => {
-	const theme = (dark, skin) => accountMenuItems({ dark, skin, gate: null }).find((item) => item.id === "theme");
-	assert.equal(theme(false, "glow").submenu, true);
-	assert.equal(theme(false, "glow").keepOpen, true);
-	assert.equal(theme(false, "glow").hint, "Glow 浅色");
-	assert.equal(theme(false, "classic").hint, "经典白");
-	assert.equal(theme(true, "classic").hint, "Glow 深色");
+test("accountMenuItems: theme names the current skin; ledger and memory open read-only submenus", () => {
+	const items = accountMenuItems({ skin: "classic", gate: null });
+	const theme = items.find((item) => item.id === "theme");
+	assert.equal(theme.hint, "经典");
+	assert.equal(accountMenuItems({ skin: "glow", gate: null })[0].hint, "Glow");
+	for (const id of ["theme", "ledger", "memory"]) {
+		const item = items.find((entry) => entry.id === id);
+		assert.equal(item.submenu, true);
+		assert.equal(item.keepOpen, true);
+	}
+	assert.ok(items.every((item) => item === "sep" || item.head === undefined), "no header block in the menu");
 });
 
-test("themeMenuItems: back first, then exactly one checked theme", () => {
-	assert.deepEqual(ids(themeMenuItems({ dark: false, skin: "glow" })), ["back", "sep", "theme-glow-light", "theme-classic", "theme-glow-dark"]);
-	assert.equal(themeMenuItems({ dark: false, skin: "glow" })[0].keepOpen, true);
-	const checked = (dark, skin) => themeMenuItems({ dark, skin }).filter((item) => item !== "sep" && item.checked === true).map((item) => item.id);
-	assert.deepEqual(checked(false, "glow"), ["theme-glow-light"]);
-	assert.deepEqual(checked(false, "classic"), ["theme-classic"]);
-	assert.deepEqual(checked(true, "classic"), ["theme-glow-dark"]);
-	assert.deepEqual(checked(false, undefined), ["theme-glow-light"]);
+test("themeMenuItems: only Glow and 经典, exactly one checked", () => {
+	for (const skin of ["glow", "classic", undefined, "glow-dark"]) {
+		const items = themeMenuItems({ skin });
+		assert.deepEqual(ids(items), ["back", "sep", "theme-glow", "theme-classic"]);
+		assert.equal(items.filter((item) => item.checked === true).length, 1);
+	}
+	assert.equal(themeMenuItems({ skin: "classic" })[3].checked, true);
 });
 
-test("normalizeSkin and activeTheme", () => {
+test("normalizeSkin and skinOfChoice", () => {
 	assert.equal(normalizeSkin("classic"), "classic");
 	assert.equal(normalizeSkin(null), "glow");
 	assert.equal(normalizeSkin("anything"), "glow");
-	assert.equal(activeTheme(true, "classic"), "glow-dark");
-	assert.equal(activeTheme(false, "classic"), "classic");
-	assert.equal(activeTheme(false, "glow"), "glow-light");
+	assert.equal(skinOfChoice("theme-classic"), "classic");
+	assert.equal(skinOfChoice("theme-glow"), "glow");
 });
 
-test("themeChoice: dark keeps the light skin for next time", () => {
-	assert.deepEqual(themeChoice("theme-classic", "glow"), { dark: false, skin: "classic" });
-	assert.deepEqual(themeChoice("theme-glow-light", "classic"), { dark: false, skin: "glow" });
-	assert.deepEqual(themeChoice("theme-glow-dark", "classic"), { dark: true, skin: "classic" });
-	assert.deepEqual(themeChoice("theme-glow-dark", undefined), { dark: true, skin: "glow" });
+const NOW = new Date(2026, 10, 19, 22, 0);
+const file = (name, extra = {}) => ({ type: "file", name, ...extra });
+
+test("pickLedgerDays: last 7 dated files, newest first, labelled today/yesterday/weekday", () => {
+	const entries = [
+		file("2026-11-19.md"), file("2026-11-18.md"), file("2026-11-10.md"), file("2026-11-11.md"), file("2026-11-12.md"),
+		file("2026-11-13.md"), file("2026-11-14.md"), file("2026-11-15.md"), file("notes.md"), { type: "dir", name: "2026-11-16.md" }, file("2025-12-31.md")
+	];
+	const days = pickLedgerDays(entries, NOW);
+	assert.equal(days.length, 7);
+	assert.deepEqual(days.slice(0, 3).map((d) => [d.path, d.label, d.hint]), [
+		[".agent-log/2026-11-19.md", "11月19日", "今天"],
+		[".agent-log/2026-11-18.md", "11月18日", "昨天"],
+		[".agent-log/2026-11-15.md", "11月15日", "周日"]
+	]);
+	assert.equal(pickLedgerDays([file("2025-12-31.md")], NOW)[0].hint, "2025年周三");
+	assert.deepEqual(pickLedgerDays(undefined, NOW), []);
 });
 
-test("accountSubtitle", () => {
-	assert.equal(accountSubtitle(null), "");
-	assert.equal(accountSubtitle({ installed: false, authenticated: false, name: null }), "通过启动链接访问");
-	assert.equal(accountSubtitle({ installed: true, authenticated: true, name: "doubles" }), "已登录 · doubles");
-	assert.equal(accountSubtitle({ installed: true, authenticated: true, name: null }), "已登录");
+test("pickRecentMemories: index first, then newest by mtime, markdown only", () => {
+	const entries = [
+		file("nas.md", { mtimeMs: NOW.getTime() - 3 * 86400000 }),
+		file("INDEX.md"),
+		file("surf.md", { mtime: new Date(NOW.getTime() - 3600000).toISOString() }),
+		file("photo.png"),
+		file("radar.md", { mtimeMs: NOW.getTime() - 86400000 })
+	];
+	const docs = pickRecentMemories(entries, NOW);
+	assert.deepEqual(docs.map((d) => d.label), ["记忆索引", "surf", "radar", "nas"]);
+	assert.deepEqual(docs.map((d) => d.hint), ["INDEX.md", "今天更新", "昨天更新", "3 天前更新"]);
+	assert.equal(docs[1].path, "memory/surf.md");
+	assert.deepEqual(pickRecentMemories([file("b.md"), file("a.md")], NOW).map((d) => d.label), ["a", "b"]);
+	assert.equal(pickRecentMemories(Array.from({ length: 12 }, (_, i) => file(`m${i}.md`)), NOW).length, 8);
+});
+
+test("fileMenuItems: list entries open read-only; placeholders are disabled", () => {
+	const ok = fileMenuItems("ledger", { status: "ok", files: [{ path: ".agent-log/2026-11-19.md", label: "11月19日", hint: "今天" }] });
+	assert.deepEqual(ids(ok), ["back", "sep", "open:.agent-log/2026-11-19.md"]);
+	const cases = [
+		[{ status: "loading", files: [] }, "正在读取…"],
+		[null, "正在读取…"],
+		[{ status: "ok", files: [] }, "还没有账本"],
+		[{ status: "error", files: [] }, "读取失败，稍后再试"],
+		[{ status: "no-router", files: [] }, "主会话还没加载"]
+	];
+	for (const [state, label] of cases) {
+		const last = fileMenuItems("ledger", state).at(-1);
+		assert.equal(last.label, label);
+		assert.equal(last.disabled, true);
+	}
+	assert.equal(fileMenuItems("memory", { status: "ok", files: [] }).at(-1).label, "还没有记忆");
+});
+
+test("normalizeDisplayName and initialsOf", () => {
+	assert.equal(normalizeDisplayName("  Doubles \n King "), "Doubles King");
+	assert.equal(normalizeDisplayName(42), "");
+	assert.equal([...normalizeDisplayName("字".repeat(40))].length, 24);
+	assert.equal(initialsOf("Doubles King"), "DK");
+	assert.equal(initialsOf("doubles"), "DO");
+	assert.equal(initialsOf("王小明"), "王");
+	assert.equal(initialsOf("   "), "");
+});
+
+test("ownerIdentity: settings name beats the login name, which beats the default", () => {
+	const signedIn = { installed: true, authenticated: true, name: "alice" };
+	assert.deepEqual(ownerIdentity("Doubles King", signedIn), { name: "Doubles King", initials: "DK" });
+	assert.deepEqual(ownerIdentity("", signedIn), { name: "alice", initials: "AL" });
+	assert.deepEqual(ownerIdentity("", { installed: true, authenticated: false, name: "alice" }), { name: "Doubles", initials: "DS" });
+	assert.deepEqual(ownerIdentity("", null), { name: "Doubles", initials: "DS" });
 });
