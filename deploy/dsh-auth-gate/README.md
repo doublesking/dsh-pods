@@ -18,15 +18,30 @@
 
 这些文案常量在插件里只用于渲染，没有被拿来做判断。设置页里的「账号安全」改密面板和「退出登录」按钮本来就跟随 dsh 的界面语言，不在补丁范围内。
 
-## 应用到一个 profile
+## 两个坑（2026-11-19 线上事故）
 
-1. 安装并锁定版本：`dsh plugin --profile <profile> add dsh-auth-gate@0.23.1`（`package.json` 里会写成 `"dsh-auth-gate": "0.23.1"`）。
-2. 把 `patches/dsh-auth-gate@0.23.1.patch` 复制到 profile 目录的 `patches/` 下。
-3. 把 `pnpm-workspace.snippet.yaml` 的内容追加到 profile 目录的 `pnpm-workspace.yaml`。
-4. 把 `cordis.patch.snippet.yml` 的内容追加到 profile 的 `cordis.patch.yml`。
-5. 运行 `dsh plugin --profile <profile> install`，让补丁生效，然后重启这个 dsh 实例。
+- **`dsh plugin add/install/remove` 会对运行中的实例热加载。** 不用重启，插件就直接挂进正在跑的 dsh；在运行时改 profile 的 `package.json`（加依赖或 bundle）也会触发同样的热加载。线上那次只加载了一半：守卫生效了，`/auth/*` 路由却是 404，整个站点都进不去。事后把磁盘文件还原也卸不掉，只能重启。热加载时 dsh 还会自己往 `cordis.patch.yml` 写一行只有 `installId` 的配置，把事先写好的 `telemetry: false` 盖掉，于是统计按默认值开着。所以对线上 profile，这些操作一律在服务停着时做。
+- **线上 profile 没有 pnpm lockfile，而且是 `nodeLinker: hoisted`。** 任何 `dsh plugin add/install` 都会把所有插件的依赖重新解析一遍（`dsh-email` 的依赖被升了大版本），`file:` 插件也会被重新复制（`node_modules/dsh-pod-ui` 里热同步留下的 `.bak` 会被清掉）。所以线上不跑 `dsh plugin`，改用下面的离线装法。
 
-注意：`dsh plugin` 调用的是 dsh 用户 `~/.npm-global/bin` 下的 pnpm（v11），它不认 `npm_config_store_dir` 环境变量，会写 dsh 用户共用的 store（`~/.local/share/pnpm/store`）。如果不想写共用 store，就在 `pnpm-workspace.yaml` 里加 `storeDir:`；如果是在已经装过的 profile 上改 storeDir，pnpm 会重建这个 profile 的 `node_modules`。
+## 应用到一个 profile（离线装法，已在 3084 上用和线上相同的 hoisted profile 验证）
+
+1. **在隔离目录里构建打好补丁的插件**，比如 `~/.dsh-staging/build/gate`：`package.json` 只依赖 `"dsh-auth-gate": "0.23.1"`；`pnpm-workspace.yaml` 写 `nodeLinker: hoisted`、`autoInstallPeers: false`、`storeDir:`（指到 staging 里），把 `pnpm-workspace.snippet.yaml` 的 `patchedDependencies` 和 `minimumReleaseAgeExclude` 也写进去，再把 `patches/` 复制过来，然后跑 `pnpm install`。
+2. **组装成独立目录**，比如 `/home/dsh/plugins/dsh-auth-gate`：内容是 `node_modules/dsh-auth-gate` 本身，再把构建目录 `node_modules` 下的其他包（它自己的依赖）复制到这个目录的 `node_modules/` 里，已经存在的不覆盖。peer 依赖（cordis、dsh-storage-domain）由宿主提供，不打包进去。对所有 `.js` 跑一遍 `node --check`。
+3. **停服务**（线上是 `systemctl stop dsh-personal`；停之前先 `cp -a` 备份整个 profile）。
+4. **服务停着时依次做**：
+   - 把组装好的目录 `cp -a` 到 profile 的 `node_modules/dsh-auth-gate`；
+   - 把 `cordis.patch.snippet.yml` 的那一行追加到 `cordis.patch.yml`（带上 `name: dsh-auth-gate`，线上是 `cookieSecure: true`）；
+   - 在 `package.json` 的 `dependencies` 里加 `"dsh-auth-gate": "file:<第 2 步的目录>"`，在 `dsh.profile.bundles` 里加 `"dsh-auth-gate"`。
+5. **启动服务**，然后核对：
+   - 访问 `/` 跳转到 `/auth/login`，登录页是中文；
+   - 未登录访问 `/api` 返回 401；
+   - `cordis.patch.yml` 和启动前逐字节一致；
+   - 对照备份比对 `node_modules`，除 `dsh-auth-gate` 外逐字节一致；
+   - 抓包确认没有请求发往 `t.hi-ruofei.com`。
+
+这种装法不跑 pnpm，不会生成 lockfile，启动时也不会重新安装。
+
+**回退**：停服务，把 profile 目录换回备份（原目录改名留着，不要删），再启动。
 
 ## 升级插件
 
