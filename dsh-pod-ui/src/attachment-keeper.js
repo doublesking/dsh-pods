@@ -71,10 +71,12 @@ export function createAttachmentKeeper({ now = () => Date.now(), pendingMs = 150
 
 		/** 切回会话时：附件栏里缺了哪些就返回哪些，调用方重新加回输入框；返回的记录重新进入等待出现的状态。 */
 		restorePlan(sessionId, rail) {
-			const entries = entriesOf(sessionId);
+			const at = now();
+			// 从没在附件栏出现过、又已等过 pendingMs 的，是被 dsh 拒收的：不再重试
+			const entries = entriesOf(sessionId).filter((entry) => entry.seen || at - entry.addedAt < pendingMs);
+			store(sessionId, entries);
 			if (entries.length === 0) return [];
 			const present = match(entries, rail);
-			const at = now();
 			const missing = [];
 			store(sessionId, entries.map((entry, i) => {
 				if (present[i]) return entry;

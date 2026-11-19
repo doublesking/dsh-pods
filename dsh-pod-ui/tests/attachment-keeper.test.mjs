@@ -109,3 +109,12 @@ test("re-added files wait to reappear instead of being dropped right away", () =
 	keeper.reconcile("pod", rail());
 	assert.deepEqual(names(keeper.files("pod")), ["a.pdf"]);
 });
+
+test("a file dsh never showed is not retried on return once it has expired", () => {
+	const c = clock();
+	const keeper = createAttachmentKeeper({ now: c.now, pendingMs: 1000 });
+	keeper.intake("pod", [file("rejected.exe")]);
+	c.advance(1500);
+	assert.deepEqual(keeper.restorePlan("pod", rail()), []);
+	assert.deepEqual(keeper.files("pod"), []);
+});
