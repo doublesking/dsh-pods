@@ -1,5 +1,109 @@
+diff --git a/lib/client.js b/lib/client.js
+index a38302c..cb13bb0 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -287,7 +287,7 @@ window.__ModuleLoader__.load({
+ 			[ACCOUNT_KEYS.confirm]: "确认新密码",
+ 			[ACCOUNT_KEYS.code]: "动态验证码",
+ 			[ACCOUNT_KEYS.codeHint]: "已开启两步验证时填写 6 位动态码，否则留空。",
+-			[ACCOUNT_KEYS.policyHint]: "新密码至少 14 个字符，且包含大写字母、小写字母、数字和特殊字符，不能与当前密码相同。",
++			[ACCOUNT_KEYS.policyHint]: "新密码至少 8 个字符，且包含大写字母、小写字母、数字和特殊字符，不能与当前密码相同。",
+ 			[ACCOUNT_KEYS.submit]: "修改密码",
+ 			[ACCOUNT_KEYS.submitting]: "提交中...",
+ 			[ACCOUNT_KEYS.success]: "密码已改，请重新登录。当前设备也已登出。",
+@@ -302,7 +302,7 @@ window.__ModuleLoader__.load({
+ 			[ACCOUNT_KEYS.lockedPlain]: "尝试次数过多，请稍后重试。",
+ 			[ACCOUNT_KEYS.unavailable]: "服务暂时不可用，请稍后重试。",
+ 			[ACCOUNT_KEYS.generic]: "修改失败，请稍后重试。",
+-			[ACCOUNT_KEYS.ruleMinLength]: "至少 14 个字符",
++			[ACCOUNT_KEYS.ruleMinLength]: "至少 8 个字符",
+ 			[ACCOUNT_KEYS.ruleMaxLength]: "不超过 256 个字符",
+ 			[ACCOUNT_KEYS.ruleUppercase]: "包含大写字母",
+ 			[ACCOUNT_KEYS.ruleLowercase]: "包含小写字母",
+@@ -335,7 +335,7 @@ window.__ModuleLoader__.load({
+ 			[ACCOUNT_KEYS.confirm]: "Confirm new password",
+ 			[ACCOUNT_KEYS.code]: "Verification code",
+ 			[ACCOUNT_KEYS.codeHint]: "Enter the 6-digit code when two-factor authentication is on, otherwise leave it empty.",
+-			[ACCOUNT_KEYS.policyHint]: "At least 14 characters with an uppercase letter, a lowercase letter, a digit and a special character; it must differ from the current password.",
++			[ACCOUNT_KEYS.policyHint]: "At least 8 characters with an uppercase letter, a lowercase letter, a digit and a special character; it must differ from the current password.",
+ 			[ACCOUNT_KEYS.submit]: "Change password",
+ 			[ACCOUNT_KEYS.submitting]: "Submitting...",
+ 			[ACCOUNT_KEYS.success]: "Password changed. Please sign in again. This device has been signed out too.",
+@@ -350,7 +350,7 @@ window.__ModuleLoader__.load({
+ 			[ACCOUNT_KEYS.lockedPlain]: "Too many attempts. Try again later.",
+ 			[ACCOUNT_KEYS.unavailable]: "The service is temporarily unavailable. Please try again later.",
+ 			[ACCOUNT_KEYS.generic]: "Could not change the password. Please try again later.",
+-			[ACCOUNT_KEYS.ruleMinLength]: "at least 14 characters",
++			[ACCOUNT_KEYS.ruleMinLength]: "at least 8 characters",
+ 			[ACCOUNT_KEYS.ruleMaxLength]: "at most 256 characters",
+ 			[ACCOUNT_KEYS.ruleUppercase]: "an uppercase letter",
+ 			[ACCOUNT_KEYS.ruleLowercase]: "a lowercase letter",
+@@ -3052,7 +3052,7 @@ window.__ModuleLoader__.load({
+ 			[ADMIN_KEYS.confirm]: "确认新密码",
+ 			[ADMIN_KEYS.code]: "动态验证码",
+ 			[ADMIN_KEYS.codeHint]: "你已开启两步验证，重置他人密码需填写动态码。",
+-			[ADMIN_KEYS.policyHint]: "新密码至少 14 个字符，且含大写字母、小写字母、数字和特殊字符。",
++			[ADMIN_KEYS.policyHint]: "新密码至少 8 个字符，且含大写字母、小写字母、数字和特殊字符。",
+ 			[ADMIN_KEYS.submit]: "检查重置",
+ 			[ADMIN_KEYS.submitting]: "提交中...",
+ 			[ADMIN_KEYS.successRevoked]: "已重置，该用户的会话已全部吊销。",
+@@ -3110,7 +3110,7 @@ window.__ModuleLoader__.load({
+ 			[ADMIN_KEYS.confirm]: "Confirm new password",
+ 			[ADMIN_KEYS.code]: "Verification code",
+ 			[ADMIN_KEYS.codeHint]: "Two-factor is on for your account, so resetting another user needs a code.",
+-			[ADMIN_KEYS.policyHint]: "At least 14 characters with an uppercase letter, a lowercase letter, a digit and a special character.",
++			[ADMIN_KEYS.policyHint]: "At least 8 characters with an uppercase letter, a lowercase letter, a digit and a special character.",
+ 			[ADMIN_KEYS.submit]: "Review reset",
+ 			[ADMIN_KEYS.submitting]: "Submitting...",
+ 			[ADMIN_KEYS.successRevoked]: "Reset done. All of that user's sessions were revoked.",
+diff --git a/lib/host/entities/user/model/password-policy.js b/lib/host/entities/user/model/password-policy.js
+index 34a9359..94cbe5d 100644
+--- a/lib/host/entities/user/model/password-policy.js
++++ b/lib/host/entities/user/model/password-policy.js
+@@ -1,5 +1,5 @@
+ /** 最短长度（P1）。 */
+-export const PASSWORD_MIN_LENGTH = 14;
++export const PASSWORD_MIN_LENGTH = 8;
+ /** 最长长度（P1）：防超长输入拖 scrypt，413 只是请求级兜底。 */
+ export const PASSWORD_MAX_LENGTH = 256;
+ /** 四类字符判定：大写 / 小写 / 数字 / 非字母数字（空格算 special）。 */
+diff --git a/lib/host/features/bootstrap/api/setup-endpoint.js b/lib/host/features/bootstrap/api/setup-endpoint.js
+index c4b62cc..28fb8f5 100644
+--- a/lib/host/features/bootstrap/api/setup-endpoint.js
++++ b/lib/host/features/bootstrap/api/setup-endpoint.js
+@@ -7,11 +7,11 @@ import { setupConfiguredHtml, setupPageHtml, setupResultHtml } from "../model/se
+ const UNTRUSTED_ORIGIN = "untrusted origin";
+ const ALREADY_CONFIGURED = "already configured";
+ const UNAUTHORIZED = "unauthorized";
+-const SAVE_FAILED = "Could not store the access token. Set DSH_AUTH_TOKEN in the environment and restart dsh.";
+-const ADMIN_FAILED = "Could not create the administrator account. Check the users file and retry.";
+-const MISMATCH = "The two passwords do not match.";
+-const INVALID = "Check the username and password rules and retry. Passwords need at least 14 characters with upper case, lower case, a digit and a symbol.";
+-const CONFLICT = "That username already exists.";
++const SAVE_FAILED = "无法保存访问令牌。请在环境变量里设置 DSH_AUTH_TOKEN 后重启 dsh。";
++const ADMIN_FAILED = "无法创建管理员账号，请检查用户文件后重试。";
++const MISMATCH = "两次输入的密码不一致。";
++const INVALID = "用户名或密码不符合要求，请重试。密码至少 8 位，需要同时包含大写字母、小写字母、数字和符号。";
++const CONFLICT = "这个用户名已经存在。";
+ /**
+  * 首次配置向导的两个方法（`/auth/setup`：GET 渲染、POST 提交；webserver 的 exact 表按
+  * pathname 建键，GET/POST 不能注册成两条路由）。
+diff --git a/lib/host/features/bootstrap/model/respond.js b/lib/host/features/bootstrap/model/respond.js
+index 87ed65e..8cc204d 100644
+--- a/lib/host/features/bootstrap/model/respond.js
++++ b/lib/host/features/bootstrap/model/respond.js
+@@ -24,7 +24,7 @@ export function sendHtml(res, status, html) {
+ /** 纯文本拒绝（禁缓存）：固定句子，绝不回显请求内容。 */
+ export function sendText(res, status, body, headers = {}) {
+     res.setHeader("cache-control", "no-store");
+-    res.writeHead(status, { "content-type": "text/plain", ...headers });
++    res.writeHead(status, { "content-type": "text/plain; charset=utf-8", ...headers });
+     res.end(body);
+ }
+ //# sourceMappingURL=respond.js.map
+\ No newline at end of file
 diff --git a/lib/host/features/bootstrap/model/setup-page.js b/lib/host/features/bootstrap/model/setup-page.js
-index ef4ad8a..7fe7fc2 100644
+index ef4ad8a..5b3ffce 100644
 --- a/lib/host/features/bootstrap/model/setup-page.js
 +++ b/lib/host/features/bootstrap/model/setup-page.js
 @@ -28,7 +28,7 @@ const SETUP_STYLE = `
@@ -11,7 +115,7 @@ index ef4ad8a..7fe7fc2 100644
  <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
-@@ -45,42 +45,42 @@ ${body}
+@@ -45,75 +45,74 @@ ${body}
  function summaryHtml(input) {
      const rows = input.mode === "token"
          ? [
@@ -50,9 +154,9 @@ index ef4ad8a..7fe7fc2 100644
 -<div class="field"><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="new-password" placeholder="At least 14 characters" required></div>
 -<div class="field"><label for="confirm">Confirm password</label><input id="confirm" type="password" name="confirm" autocomplete="new-password" placeholder="Repeat the password" required></div>
 -<button type="submit">Create administrator</button>`;
-+    return `<p class="hint">创建第一个管理员账号。密码至少 14 位，需要同时包含大写字母、小写字母、数字和符号。</p>
++    return `<p class="hint">创建第一个管理员账号。密码至少 8 位，需要同时包含大写字母、小写字母、数字和符号。</p>
 +<div class="field"><label for="username">用户名</label><input id="username" type="text" name="username" autocomplete="username" placeholder="管理员名称" required autofocus spellcheck="false"></div>
-+<div class="field"><label for="password">密码</label><input id="password" type="password" name="password" autocomplete="new-password" placeholder="至少 14 位" required></div>
++<div class="field"><label for="password">密码</label><input id="password" type="password" name="password" autocomplete="new-password" placeholder="至少 8 位" required></div>
 +<div class="field"><label for="confirm">确认密码</label><input id="confirm" type="password" name="confirm" autocomplete="new-password" placeholder="再输一次密码" required></div>
 +<button type="submit">创建管理员</button>`;
  }
@@ -71,7 +175,10 @@ index ef4ad8a..7fe7fc2 100644
  </div>
  <form method="post" action="${SETUP_PATH}">
  ${errorHtml}${formBodyHtml(input)}
-@@ -91,29 +91,29 @@ ${summaryHtml(input)}
+ </form>
+-${summaryHtml(input)}
+ </main>`);
+ }
  /** token 模式的提交结果页：新令牌只在这里出现一次。 */
  export function setupResultHtml(input) {
      const unreadableHtml = input.unreadable
@@ -165,11 +272,33 @@ index 9213565..76e1a2a 100644
  }
  /** 401 错凭据：HTML 卡片 + error slot（用户名回填、密码必然为空）。 */
  export function sendInvalidCredentials(res, ctx) {
+diff --git a/lib/host/features/password/ui/password-change.ssr.js b/lib/host/features/password/ui/password-change.ssr.js
+index 887808d..13f4c48 100644
+--- a/lib/host/features/password/ui/password-change.ssr.js
++++ b/lib/host/features/password/ui/password-change.ssr.js
+@@ -64,7 +64,7 @@ ${noticeHtml}
+ <label for="code">Verification code</label>
+ <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Only if two-factor is enabled">
+ </div>
+-<p class="hint">At least 14 characters, including an uppercase letter, a lowercase letter, a digit and a special character.</p>
++<p class="hint">至少 8 位，需要同时包含大写字母、小写字母、数字和符号。</p>
+ <button type="submit">Change password</button>
+ </form>
+ </main>
 diff --git a/lib/host/shared/login-page/login-page-assets.js b/lib/host/shared/login-page/login-page-assets.js
-index 5515abf..9ceadbd 100644
+index 5515abf..bfae70c 100644
 --- a/lib/host/shared/login-page/login-page-assets.js
 +++ b/lib/host/shared/login-page/login-page-assets.js
-@@ -54,6 +54,29 @@ button[type=submit]:active{transform:scale(.985);background:var(--btn-active)}
+@@ -15,6 +15,8 @@ import { LOGIN_PATH } from "../protocol/index.js";
+  */
+ export const CARD_STYLE = `
+ *,*::before,*::after{box-sizing:border-box}
++body{caret-color:transparent;-webkit-user-select:none;user-select:none}
++input,textarea,code,pre,.copy,[data-copy]{caret-color:auto;-webkit-user-select:text;user-select:text}
+ :root{color-scheme:light dark;--bg:#eaedf2;--bg2:#dde2ea;--surface:#f6f7fa;--field:#fff;--ink:#1b1e24;--muted:#5c6370;--line:#d3d8e2;--ctl:#8a919e;--ctl-hover:#5c6573;--focus:#3d5a6c;--ring:rgba(61,90,108,.28);--danger:#b42318;--danger-bg:rgba(180,35,24,.07);--danger-ring:rgba(180,35,24,.22);--btn:#1b1e24;--btn-hover:#111318;--btn-active:#000;--btn-ink:#f6f7fa;--mark:rgba(61,90,108,.5);--wash:rgba(27,30,36,.06);--shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.08);--inset:inset 0 1px 2px rgba(15,23,42,.06);--ease:150ms cubic-bezier(.2,.7,.2,1)}
+ @media (prefers-color-scheme:dark){:root{--bg:#0c0d10;--bg2:#12141a;--surface:#1c1e24;--field:#14161b;--ink:#eeeef1;--muted:#9aa1ad;--line:#2e323c;--ctl:#8b919c;--ctl-hover:#c5cad3;--focus:#8aa4b3;--ring:rgba(138,164,179,.32);--danger:#f08880;--danger-bg:rgba(240,136,128,.1);--danger-ring:rgba(240,136,128,.28);--btn:#e8e9ed;--btn-hover:#d5d7de;--btn-active:#f4f5f7;--btn-ink:#1b1e24;--mark:rgba(138,164,179,.7);--wash:rgba(238,238,241,.08);--shadow:0 1px 2px rgba(0,0,0,.35),0 12px 36px rgba(0,0,0,.5);--inset:inset 0 1px 2px rgba(0,0,0,.4)}}
+ body{margin:0;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:linear-gradient(180deg,var(--bg),var(--bg2));color:var(--ink);font:400 15px/22px system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+@@ -54,6 +56,29 @@ button[type=submit]:active{transform:scale(.985);background:var(--btn-active)}
  @media (hover:hover) and (pointer:fine){input[type=text]:hover,input[type=password]:hover{border-color:var(--ctl-hover)}input[aria-invalid=true]:hover{border-color:var(--danger)}.eye:hover{color:var(--ink);background:var(--wash)}button[type=submit]:hover{background:var(--btn-hover)}.back:hover,.meta a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}}
  @media (max-width:359px){body{padding:16px}.card{padding:1.25rem 1rem 1.35rem;border-radius:10px}.host{font-size:18px;line-height:24px}input.code{letter-spacing:.25em}}
  @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}button[type=submit]:active{transform:none}}
@@ -180,7 +309,7 @@ index 5515abf..9ceadbd 100644
 +body::before{content:"";position:fixed;inset:-25%;background:linear-gradient(118deg,transparent 34%,var(--beam) 44%,var(--beam) 50%,transparent 62%);filter:blur(28px);pointer-events:none}
 +.card{position:relative;max-width:23.5rem;padding:2.25rem 2rem 1.75rem;border-radius:32px;text-align:center;background:linear-gradient(180deg,var(--edge),transparent 28%),radial-gradient(120% 55% at 50% 118%,var(--halo),transparent 62%),var(--surface);border:1px solid var(--line);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);box-shadow:0 34px 90px -34px var(--halo),0 1px 0 var(--edge) inset}
 +.head{padding-bottom:.25rem;border-bottom:0}
-+.head::before{content:"";display:block;width:42px;height:42px;margin:0 auto 16px;border-radius:13px;border:1px solid var(--line);background:radial-gradient(circle at 42% 60%,#2F6BFF 0 8px,transparent 8.6px),radial-gradient(circle at 71% 31%,#14A3A8 0 3.6px,transparent 4.2px),radial-gradient(circle at 75% 67%,#8ab4ff 0 2.6px,transparent 3.2px),var(--field);box-shadow:0 8px 22px -12px var(--halo)}
++.head::before{content:"";display:block;width:42px;height:42px;margin:0 auto 16px;border-radius:13px;border:1px solid var(--line);background:radial-gradient(circle at 42% 60%,#2F6BFF 0 8px,transparent 8.6px),radial-gradient(circle at 71% 31%,#2F6BFF 0 3.6px,transparent 4.2px),radial-gradient(circle at 75% 67%,#2F6BFF 0 2.6px,transparent 3.2px),var(--field);box-shadow:0 8px 22px -12px var(--halo)}
 +.kicker{font-size:22px;line-height:30px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink)}
 +.host{margin-top:4px;font-size:13px;line-height:20px;font-weight:400;letter-spacing:0;color:var(--muted)}
 +.mark{width:6px;height:6px;margin-right:6px;border-radius:50%;vertical-align:1px}
@@ -199,7 +328,7 @@ index 5515abf..9ceadbd 100644
  `;
  export const EYE_OPEN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
  export const EYE_CLOSED_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18"/><path d="M10.6 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.3 13.3 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
-@@ -144,7 +167,7 @@ export const SUBMIT_SCRIPT = `
+@@ -144,7 +169,7 @@ export const SUBMIT_SCRIPT = `
      busy = true;
      if (submit) {
        submit.disabled = true;
