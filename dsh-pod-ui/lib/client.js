@@ -875,6 +875,8 @@ function createThemePour() {
 button[class*="_brand"]:has(.cc-brand-hit) { pointer-events: none; }
 .cc-brand-hit { pointer-events: auto; cursor: pointer; }
 [class*="_brandIdentity"]:has(.cc-brand-hit) { gap: 10px; }
+/* 中文字体：dsh 自带字体列表只有 macOS / Windows 字体，且页面 lang="en"，Linux 上中文会落到日文字形、数字落到衬线体；显式点名简体中文字体（Linux 用 Noto/思源/文泉驿），最后兜底 sans-serif */
+html body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif; }
 /* 对话列与输入框放宽：用 dsh 预留的 --dsh-chat-user-width（原为最宽 920px） */
 body {
 	--dsh-chat-user-width: min(calc(100% - 64px), 1100px);
