@@ -38,4 +38,8 @@ node --test tests/theme-pour.test.mjs
 # 运行 pod-muse-nudge 单元测试
 cd ../pod-muse-nudge
 node --test test/nudge.test.mjs
+
+# 运行 pod-gemini 中转单元测试
+cd ../pod-gemini
+node --check relay.mjs && node --test test/*.test.mjs
 ```
