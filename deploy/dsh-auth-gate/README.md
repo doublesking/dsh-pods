@@ -19,7 +19,7 @@
 | `lib/host/features/bootstrap/model/respond.js` | 纯文本报错加 `charset=utf-8`，中文不乱码 |
 | `lib/host/features/password/ui/password-change.ssr.js`、`lib/client.js` | 改密页和设置里「账号安全」的密码规则说明跟着改成 8 位 |
 
-另外，登录页的品牌图标三个圆都改成 Glow 蓝 `#2F6BFF`；页面上只有输入框显示光标、可以选中文字，点卡片其他地方不会再冒出光标。
+另外，登录页与首次设置页的品牌标识替换为 60px 灵动 SVG Pod 字形（无外框，Glow 浅/深双套亮蓝渐变与柔光投影，小圆按最初设计版本的思考模式绕大圆做 2.4s 缓慢摆动，开启 `prefers-reduced-motion` 时自动静止）；页面上只有输入框显示光标、可以选中文字，点卡片其他地方不会再冒出光标。
 
 **唯一一处规则改动**：`lib/host/entities/user/model/password-policy.js` 的 `PASSWORD_MIN_LENGTH` 从 14 改成 8（Doubles 决定）。大写、小写、数字、符号四类字符的要求不变，首次设置、改密和命令行建号共用这一条规则。
 

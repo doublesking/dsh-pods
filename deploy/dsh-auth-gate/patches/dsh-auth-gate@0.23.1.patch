@@ -115,7 +115,7 @@ index ef4ad8a..5b3ffce 100644
  <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
-@@ -45,75 +45,74 @@ ${body}
+@@ -45,75 +45,77 @@ ${body}
  function summaryHtml(input) {
      const rows = input.mode === "token"
          ? [
@@ -170,6 +170,7 @@ index ef4ad8a..5b3ffce 100644
  <div class="head">
 -<h1 class="kicker">First run</h1>
 -<p class="host" dir="ltr">Set up this instance</p>
++<svg class="pod-logo" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true"><defs><linearGradient id="pod-grad" x1="100%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="var(--pod-g1)"/><stop offset="100%" stop-color="var(--pod-g2)"/></linearGradient></defs><circle cx="24" cy="37" r="18"/><g class="pod-sats"><circle cx="48" cy="17" r="8"/><circle cx="53" cy="39" r="4.5"/></g></svg>
 +<h1 class="kicker">首次设置</h1>
 +<p class="host" dir="ltr">设置这台实例</p>
  </div>
@@ -190,6 +191,7 @@ index ef4ad8a..5b3ffce 100644
  <div class="head">
 -<h1 class="kicker">Access token</h1>
 -<p class="host" dir="ltr">Saved</p>
++<svg class="pod-logo" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true"><defs><linearGradient id="pod-grad" x1="100%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="var(--pod-g1)"/><stop offset="100%" stop-color="var(--pod-g2)"/></linearGradient></defs><circle cx="24" cy="37" r="18"/><g class="pod-sats"><circle cx="48" cy="17" r="8"/><circle cx="53" cy="39" r="4.5"/></g></svg>
 +<h1 class="kicker">访问令牌</h1>
 +<p class="host" dir="ltr">已保存</p>
  </div>
@@ -208,6 +210,7 @@ index ef4ad8a..5b3ffce 100644
  <div class="head">
 -<h1 class="kicker">Already configured</h1>
 -<p class="host" dir="ltr">Nothing to do</p>
++<svg class="pod-logo" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true"><defs><linearGradient id="pod-grad" x1="100%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="var(--pod-g1)"/><stop offset="100%" stop-color="var(--pod-g2)"/></linearGradient></defs><circle cx="24" cy="37" r="18"/><g class="pod-sats"><circle cx="48" cy="17" r="8"/><circle cx="53" cy="39" r="4.5"/></g></svg>
 +<h1 class="kicker">已完成设置</h1>
 +<p class="host" dir="ltr">无需操作</p>
  </div>
@@ -298,18 +301,22 @@ index 5515abf..bfae70c 100644
  :root{color-scheme:light dark;--bg:#eaedf2;--bg2:#dde2ea;--surface:#f6f7fa;--field:#fff;--ink:#1b1e24;--muted:#5c6370;--line:#d3d8e2;--ctl:#8a919e;--ctl-hover:#5c6573;--focus:#3d5a6c;--ring:rgba(61,90,108,.28);--danger:#b42318;--danger-bg:rgba(180,35,24,.07);--danger-ring:rgba(180,35,24,.22);--btn:#1b1e24;--btn-hover:#111318;--btn-active:#000;--btn-ink:#f6f7fa;--mark:rgba(61,90,108,.5);--wash:rgba(27,30,36,.06);--shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.08);--inset:inset 0 1px 2px rgba(15,23,42,.06);--ease:150ms cubic-bezier(.2,.7,.2,1)}
  @media (prefers-color-scheme:dark){:root{--bg:#0c0d10;--bg2:#12141a;--surface:#1c1e24;--field:#14161b;--ink:#eeeef1;--muted:#9aa1ad;--line:#2e323c;--ctl:#8b919c;--ctl-hover:#c5cad3;--focus:#8aa4b3;--ring:rgba(138,164,179,.32);--danger:#f08880;--danger-bg:rgba(240,136,128,.1);--danger-ring:rgba(240,136,128,.28);--btn:#e8e9ed;--btn-hover:#d5d7de;--btn-active:#f4f5f7;--btn-ink:#1b1e24;--mark:rgba(138,164,179,.7);--wash:rgba(238,238,241,.08);--shadow:0 1px 2px rgba(0,0,0,.35),0 12px 36px rgba(0,0,0,.5);--inset:inset 0 1px 2px rgba(0,0,0,.4)}}
  body{margin:0;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:linear-gradient(180deg,var(--bg),var(--bg2));color:var(--ink);font:400 15px/22px system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
-@@ -54,6 +56,29 @@ button[type=submit]:active{transform:scale(.985);background:var(--btn-active)}
+@@ -54,6 +56,33 @@ button[type=submit]:active{transform:scale(.985);background:var(--btn-active)}
  @media (hover:hover) and (pointer:fine){input[type=text]:hover,input[type=password]:hover{border-color:var(--ctl-hover)}input[aria-invalid=true]:hover{border-color:var(--danger)}.eye:hover{color:var(--ink);background:var(--wash)}button[type=submit]:hover{background:var(--btn-hover)}.back:hover,.meta a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}}
  @media (max-width:359px){body{padding:16px}.card{padding:1.25rem 1rem 1.35rem;border-radius:10px}.host{font-size:18px;line-height:24px}input.code{letter-spacing:.25em}}
  @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}button[type=submit]:active{transform:none}}
 +/* DSH Pods Glow 皮肤：Pod 同族字形 + 磨砂玻璃卡 + 蓝青柔光，深浅色跟随系统 */
-+:root{--bg:#eef2fb;--bg2:#e5ebf8;--surface:rgba(255,255,255,.64);--field:rgba(255,255,255,.74);--ink:#1b2240;--muted:#5d6480;--line:rgba(47,107,255,.15);--ctl:rgba(47,107,255,.24);--ctl-hover:rgba(47,107,255,.44);--focus:#2F6BFF;--ring:rgba(47,107,255,.22);--btn:linear-gradient(135deg,#2F6BFF,#14A3A8);--btn-hover:linear-gradient(135deg,#2a62ee,#1397a0);--btn-active:linear-gradient(135deg,#2556cc,#108489);--btn-ink:#fff;--mark:#2F6BFF;--wash:rgba(47,107,255,.08);--beam:rgba(47,107,255,.12);--halo:rgba(47,107,255,.30);--edge:rgba(255,255,255,.75)}
-+@media (prefers-color-scheme:dark){:root{--bg:#040507;--bg2:#07080c;--surface:rgba(16,17,24,.56);--field:rgba(255,255,255,.04);--ink:#f4f2f8;--muted:#9aa1b8;--line:rgba(129,148,255,.17);--ctl:rgba(129,148,255,.24);--ctl-hover:rgba(129,148,255,.46);--focus:#8ab4ff;--ring:rgba(129,148,255,.30);--btn:#f4f5f8;--btn-hover:#fff;--btn-active:#e6e8ef;--btn-ink:#111318;--mark:#8ab4ff;--wash:rgba(129,148,255,.09);--beam:rgba(90,120,255,.16);--halo:rgba(47,107,255,.55);--edge:rgba(244,242,248,.10)}}
++:root{--bg:#eef2fb;--bg2:#e5ebf8;--surface:rgba(255,255,255,.64);--field:rgba(255,255,255,.74);--ink:#1b2240;--muted:#5d6480;--line:rgba(47,107,255,.15);--ctl:rgba(47,107,255,.24);--ctl-hover:rgba(47,107,255,.44);--focus:#2F6BFF;--ring:rgba(47,107,255,.22);--btn:linear-gradient(135deg,#2F6BFF,#14A3A8);--btn-hover:linear-gradient(135deg,#2a62ee,#1397a0);--btn-active:linear-gradient(135deg,#2556cc,#108489);--btn-ink:#fff;--mark:#2F6BFF;--wash:rgba(47,107,255,.08);--beam:rgba(47,107,255,.12);--halo:rgba(47,107,255,.30);--edge:rgba(255,255,255,.75);--pod-g1:rgba(56,128,255,.82);--pod-g2:rgba(34,92,255,.92);--pod-stroke:rgba(47,107,255,.85);--pod-glow:rgba(47,107,255,.46);--pod-shadow:rgba(20,30,80,.16)}
++@media (prefers-color-scheme:dark){:root{--bg:#040507;--bg2:#07080c;--surface:rgba(16,17,24,.56);--field:rgba(255,255,255,.04);--ink:#f4f2f8;--muted:#9aa1b8;--line:rgba(129,148,255,.17);--ctl:rgba(129,148,255,.24);--ctl-hover:rgba(129,148,255,.46);--focus:#8ab4ff;--ring:rgba(129,148,255,.30);--btn:#f4f5f8;--btn-hover:#fff;--btn-active:#e6e8ef;--btn-ink:#111318;--mark:#8ab4ff;--wash:rgba(129,148,255,.09);--beam:rgba(90,120,255,.16);--halo:rgba(47,107,255,.55);--edge:rgba(244,242,248,.10);--pod-g1:rgba(96,158,255,.86);--pod-g2:rgba(47,107,255,.92);--pod-stroke:rgba(140,188,255,.88);--pod-glow:rgba(64,128,255,.64);--pod-shadow:rgba(0,0,0,.40)}}
 +body{position:relative;overflow-x:hidden;background:radial-gradient(55% 45% at 50% 105%,var(--halo),transparent 70%),radial-gradient(35% 35% at 12% 8%,rgba(20,163,168,.14),transparent 70%),linear-gradient(180deg,var(--bg),var(--bg2));font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif}
 +body::before{content:"";position:fixed;inset:-25%;background:linear-gradient(118deg,transparent 34%,var(--beam) 44%,var(--beam) 50%,transparent 62%);filter:blur(28px);pointer-events:none}
 +.card{position:relative;max-width:23.5rem;padding:2.25rem 2rem 1.75rem;border-radius:32px;text-align:center;background:linear-gradient(180deg,var(--edge),transparent 28%),radial-gradient(120% 55% at 50% 118%,var(--halo),transparent 62%),var(--surface);border:1px solid var(--line);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);box-shadow:0 34px 90px -34px var(--halo),0 1px 0 var(--edge) inset}
 +.head{padding-bottom:.25rem;border-bottom:0}
-+.head::before{content:"";display:block;width:42px;height:42px;margin:0 auto 16px;border-radius:13px;border:1px solid var(--line);background:radial-gradient(circle at 42% 60%,#2F6BFF 0 8px,transparent 8.6px),radial-gradient(circle at 71% 31%,#2F6BFF 0 3.6px,transparent 4.2px),radial-gradient(circle at 75% 67%,#2F6BFF 0 2.6px,transparent 3.2px),var(--field);box-shadow:0 8px 22px -12px var(--halo)}
++.pod-logo{display:block;width:60px;height:60px;margin:0 auto 14px;overflow:visible;filter:drop-shadow(0 0 12px var(--pod-glow)) drop-shadow(0 4px 8px var(--pod-shadow))}
++.pod-logo circle{fill:url(#pod-grad);stroke:var(--pod-stroke);stroke-width:1.25}
++.pod-logo .pod-sats{transform-box:view-box;transform-origin:24px 37px;animation:pod-orbit 2.4s cubic-bezier(.45,0,.55,1) infinite alternate}
++@keyframes pod-orbit{from{transform:rotate(-12deg)}to{transform:rotate(10deg)}}
++@media (prefers-reduced-motion:reduce){.pod-logo .pod-sats{animation:none!important}}
 +.kicker{font-size:22px;line-height:30px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink)}
 +.host{margin-top:4px;font-size:13px;line-height:20px;font-weight:400;letter-spacing:0;color:var(--muted)}
 +.mark{width:6px;height:6px;margin-right:6px;border-radius:50%;vertical-align:1px}
@@ -324,11 +331,11 @@ index 5515abf..bfae70c 100644
 +.meta{margin-top:1.35rem;border-top:1px dashed var(--line)}
 +.summary,.note,.token{text-align:left}
 +.token{border-radius:14px}
-+@media (max-width:359px){.card{padding:1.6rem 1.1rem 1.4rem;border-radius:24px}}
++@media (max-width:359px){.card{padding:1.6rem 1.1rem 1.4rem;border-radius:24px}.pod-logo{width:52px;height:52px;margin-bottom:12px}}
  `;
  export const EYE_OPEN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
  export const EYE_CLOSED_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18"/><path d="M10.6 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.3 13.3 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
-@@ -144,7 +169,7 @@ export const SUBMIT_SCRIPT = `
+@@ -144,7 +173,7 @@ export const SUBMIT_SCRIPT = `
      busy = true;
      if (submit) {
        submit.disabled = true;
@@ -376,7 +383,8 @@ index 5c19423..6f91b29 100644
  <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
-@@ -76,7 +76,7 @@ ${blockHtml(spec.afterForm)}`;
+@@ -76,7 +76,8 @@ ${blockHtml(spec.afterForm)}`;
++<svg class="pod-logo" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true"><defs><linearGradient id="pod-grad" x1="100%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="var(--pod-g1)"/><stop offset="100%" stop-color="var(--pod-g2)"/></linearGradient></defs><circle cx="24" cy="37" r="18"/><g class="pod-sats"><circle cx="48" cy="17" r="8"/><circle cx="53" cy="39" r="4.5"/></g></svg>
  <h1 class="kicker">${escapeHtml(spec.kicker)}</h1>${hostHtml}${whoHtml}
  </div>
  ${bodyHtml}${resetHtml}
@@ -385,7 +393,7 @@ index 5c19423..6f91b29 100644
  </main>
  ${spec.script ?? EYE_SCRIPT}
  </body>
-@@ -86,23 +86,23 @@ ${spec.script ?? EYE_SCRIPT}
+@@ -86,23 +87,23 @@ ${spec.script ?? EYE_SCRIPT}
  /** token 模式登录页：单字段（共享访问令牌），恒时校验由端点负责。 */
  export function loginPageHtml(next, error, options) {
      return renderLoginCard({
@@ -415,7 +423,7 @@ index 5c19423..6f91b29 100644
          next,
          error,
          options,
-@@ -120,16 +120,16 @@ export function passwordLoginPageHtml(next, error, options) {
+@@ -120,16 +121,16 @@ export function passwordLoginPageHtml(next, error, options) {
      // 否则给密码框（用户只需重敲密码，且 aria-describedby 会把错误一起读出来）。
      const focusUsername = error !== undefined && username.trim() === "";
      return renderLoginCard({
@@ -437,7 +445,7 @@ index 5c19423..6f91b29 100644
                  type: "text",
                  autofocus: focusUsername,
                  invalid: true,
-@@ -138,16 +138,16 @@ export function passwordLoginPageHtml(next, error, options) {
+@@ -138,16 +139,16 @@ export function passwordLoginPageHtml(next, error, options) {
              },
              {
                  id: "password",
@@ -457,7 +465,7 @@ index 5c19423..6f91b29 100644
          next,
          error,
          options,
-@@ -159,13 +159,13 @@ export function passwordLoginPageHtml(next, error, options) {
+@@ -159,13 +160,13 @@ export function passwordLoginPageHtml(next, error, options) {
  /** TOTP 挑战页（M4 T6）：单验证码字段，两段式登录第二段。 */
  export function totpChallengePageHtml(next, error, options) {
      return renderLoginCard({
@@ -475,7 +483,7 @@ index 5c19423..6f91b29 100644
                  name: "code",
                  autocomplete: "one-time-code",
                  placeholder: "000000",
-@@ -176,7 +176,7 @@ export function totpChallengePageHtml(next, error, options) {
+@@ -176,7 +177,7 @@ export function totpChallengePageHtml(next, error, options) {
                  attrs: 'inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocapitalize="off" spellcheck="false"',
              },
          ],
