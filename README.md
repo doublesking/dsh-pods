@@ -252,6 +252,7 @@ cd dsh-pod-ui && python3 -m http.server 4173 --bind 127.0.0.1
 | [Pod 浏览器隔离方案（Plan A）](docs/browser-plan-A.md) | 容器化浏览器、CDP 与 bwrap 沙箱设计 |
 | [评估报告](docs/评估报告.md) / [改进实施文档](docs/改进实施文档.md) | 全局评估与改进计划 |
 | [dsh-auth-gate 补丁说明](deploy/dsh-auth-gate/README.md) | 登录页补丁范围、离线装法、两个线上坑 |
+| [Linger 借鉴与功能落地方案（提案）](docs/Linger借鉴与功能落地方案.md) | 借鉴 `simplexai-labs/linger` 的 5 项功能落地方案（暂不执行，实施时须在 README 注明来源） |
 
 ---
 
