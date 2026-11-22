@@ -126,3 +126,31 @@ test('runs the plugin unit tests from a relative REPO_DIR', () => {
   assert.equal(tests.length, 3)
   for (const l of tests) assert.match(l, /^PASS .* \d+ 项通过$/)
 })
+
+function fenceMissing(rules) {
+  const fn = fs.readFileSync(SCRIPT, 'utf8').match(/^fence_missing\(\) \{[\s\S]*?^\}$/m)[0]
+  const r = spawnSync('bash', ['-c', `${fn}\nfence_missing "$1"`, 'x', rules], { encoding: 'utf8' })
+  return r.stdout.trim().split('\n').filter(Boolean)
+}
+
+test('recognizes both per-network reject lines and a rejected address set', () => {
+  const template = fs.readFileSync(path.join(path.dirname(SCRIPT), 'browser/pod-browser-fence.nft'), 'utf8')
+  assert.deepEqual(fenceMissing(template), [])
+  const withSet = (elements) => [
+    'table inet pod_browser_fence {',
+    '\tset blocked_v4 {',
+    '\t\ttype ipv4_addr',
+    '\t\tflags interval',
+    `\t\telements = { ${elements} }`,
+    '\t}',
+    '\tchain forward {',
+    '\t\ttype filter hook forward priority filter - 5; policy accept;',
+    '\t\tip daddr @blocked_v4 limit rate 10/minute burst 5 packets log prefix "pod-browser-fence fwd: "',
+    '\t\tip daddr @blocked_v4 counter packets 0 bytes 0 reject with icmpx admin-prohibited',
+    '\t}',
+    '}',
+  ].join('\n')
+  assert.deepEqual(fenceMissing(withSet('0.0.0.0/8, 10.0.0.0/8,\n\t\t\t     100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12,\n\t\t\t     192.168.0.0/16, 240.0.0.0/4')), [])
+  assert.deepEqual(fenceMissing(withSet('10.0.0.0/8, 172.16.0.0/12')), ['192.168.0.0/16', '169.254.0.0/16'])
+  assert.deepEqual(fenceMissing(withSet('10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16').replace('reject', 'accept')), ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'])
+})

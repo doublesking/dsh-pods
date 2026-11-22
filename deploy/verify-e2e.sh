@@ -45,6 +45,7 @@ REPO_DIR="${REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 # 单元测试要 cd 进插件目录，相对路径会失效
 REPO_DIR="$(cd "$REPO_DIR" 2>/dev/null && pwd || echo "$REPO_DIR")"
 MODULES="${MODULES:-inbox todo ops surf radar}"
+BROWSER_UID="${BROWSER_UID:-1002}"
 if [ -z "${NODE_BIN:-}" ]; then
 	if [ -x /opt/node/bin/node ]; then NODE_BIN=/opt/node/bin/node; else NODE_BIN="$(command -v node || true)"; fi
 fi
@@ -160,6 +161,19 @@ check_browser() {
 	fi
 }
 
+# 打印 nft 规则里没有被 reject 的内网与元数据网段。两种写法都认：
+# 仓库模板逐条写 `ip daddr <网段> reject`；线上用 `ip daddr @<集合> … reject` 引用网段集合。
+fence_missing() {
+	local rules="$1" net name elems=""
+	for name in $(grep -oE 'ip daddr @[A-Za-z0-9_]+ .*reject' <<<"$rules" | sed -E 's/^ip daddr @([A-Za-z0-9_]+).*/\1/' | sort -u); do
+		elems+="$(awk -v n="$name" '$1 == "set" && $2 == n && $3 == "{" { f = 1 } f { print } f && /^[[:space:]]*}[[:space:]]*$/ { exit }' <<<"$rules" \
+			| grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?')"$'\n'
+	done
+	for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16; do
+		grep -qE "ip daddr $net reject" <<<"$rules" || grep -qxF "$net" <<<"$elems" || echo "$net"
+	done
+}
+
 # 7 出站围栏与审计围栏（读规则要 root）
 check_fences() {
 	local state
@@ -171,11 +185,9 @@ check_fences() {
 		add SKIP "7 审计围栏规则" "auditctl -l 需要 root"
 		return
 	fi
-	local rules net missing=()
+	local rules missing=()
 	if rules="$(nft list table inet pod_browser_fence 2>/dev/null)"; then
-		for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16; do
-			grep -qE "ip daddr $net reject" <<<"$rules" || missing+=("$net")
-		done
+		missing=($(fence_missing "$rules"))
 		if [ ${#missing[@]} -eq 0 ]; then add PASS "7 浏览器围栏规则" "内网与元数据网段都是 reject"
 		else add FAIL "7 浏览器围栏规则" "缺少 reject：${missing[*]}"; fi
 	else
@@ -246,7 +258,7 @@ check_accounts() {
 	expect_mode "凭据文件" "$DSH_HOME/.credentials.yaml" "600 dsh:dsh"
 	expect_mode "Cordis 补丁" "$DSH_HOME/profiles/$DSH_PROFILE/cordis.patch.yml" "600 dsh:dsh"
 	if [ -r "$(dirname "$ENV_FILE")" ] && [ -e "$ENV_FILE" ] || [ "$IS_ROOT" = 1 ]; then
-		expect_mode "环境变量文件" "$ENV_FILE" "640 root:dsh"
+		expect_mode "环境变量文件" "$ENV_FILE" "600 root:root"
 	else
 		add SKIP "10 环境变量文件" "$ENV_FILE 看不到"
 	fi
@@ -260,12 +272,16 @@ check_accounts() {
 	else
 		add PASS "10 dsh 无 sudo" "不在 wheel/sudo 组（sudoers 要 root 才能查）"
 	fi
-	local shell
-	shell="$(getent passwd podbrowser 2>/dev/null | cut -d: -f7)"
-	case "$shell" in
-		*/nologin|*/false) add PASS "10 podbrowser 不能登录" "shell 是 $shell" ;;
-		"") add FAIL "10 podbrowser 不能登录" "没有 podbrowser 账号" ;;
-		*) add FAIL "10 podbrowser 不能登录" "shell 是 $shell" ;;
+	# 浏览器容器只用数字 UID/GID 1002，宿主机上不必有同名账号
+	local entry shell
+	entry="$(getent passwd podbrowser 2>/dev/null || getent passwd "$BROWSER_UID" 2>/dev/null)"
+	shell="${entry##*:}"
+	case "$entry" in
+		"") add PASS "10 浏览器 UID 不能登录" "UID $BROWSER_UID 没有对应账号" ;;
+		*) case "$shell" in
+			*/nologin|*/false) add PASS "10 浏览器 UID 不能登录" "${entry%%:*} 的 shell 是 $shell" ;;
+			*) add FAIL "10 浏览器 UID 不能登录" "${entry%%:*} 的 shell 是 ${shell:-空}" ;;
+		esac ;;
 	esac
 }
 
