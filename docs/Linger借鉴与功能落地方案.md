@@ -1,6 +1,6 @@
 # Linger 借鉴与功能落地方案（提案）
 
-- **状态**：方案提案。⑤b 只读自检脚本已落地（2026-11-22，`deploy/verify-e2e.sh`）；其余各项**暂不执行**（待主人拍板启动后分阶段落地）
+- **状态**：方案提案。⑤b 只读自检脚本已落地（2026-11-22，`deploy/verify-e2e.sh`）；① 主动推送规则按收窄范围在 Ops、Todo 试点（2026-11-22，仓库文本已改，线上准则未写入）；其余各项**暂不执行**（待主人拍板启动后分阶段落地）
 - **日期**：2026-11-20
 - **参考来源**：[simplexai-labs/linger](https://github.com/simplexai-labs/linger)（另参考第三方评测 [Hermes AI News](https://hermes-ai.net/news/simplexai-s-linger-runs-a-full-ai-agent-on-your-pc-for-free/)）
 - **适用范围**：DSH Pods 路线图「阶段 2（团队不解散）」「阶段 3（主动）」及底座演进
@@ -43,7 +43,13 @@
 - **以复盘时推断为主，账本标签为辅**：M1 实测「先读 `INDEX.md`」这类靠模型自觉执行的规则 50 轮只执行了 3 轮，实时打 `推送反馈:` 标签很可能漏记。因此第 3 步复盘时应先用会话搜索回看每条主动推送之后 Doubles 的回复，从中推断拒收 / 催促 / 偏好；第 2 步的账本标签只作补充证据，缺失时不影响判断。
 - **和复盘迁移一起做**：M3 指出 23:00 复盘已经偏重（中位 9 步、74 秒，两晚触发压缩）。本项应与[改进实施文档](改进实施文档.md) L-6「每晚复盘移到专用新会话」一起落地；在那之前，若先行试点，这一步须限制在 1–2 次工具调用内。
 
-**落地步骤**：
+**试点落地（2026-11-22，收窄范围）**：只在 Ops、Todo 两个模块试点，Inbox、Radar 暂不接入。仓库里改了：
+- 新增模板 [`deploy/memory-template/proactive-rules.md`](../deploy/memory-template/proactive-rules.md)：必达、显式偏好、静默、提前、观察五段，不超过 40 行；`INDEX.md` 模板加一行。
+- [`modules/ops/AGENTS.md`](../modules/ops/AGENTS.md)、[`modules/todo/AGENTS.md`](../modules/todo/AGENTS.md) 加「主动推送规则（试点）」：推之前先读规则，账本带类别，`推送反馈:` 候选只作辅助。
+- [`deploy/dsh/AGENTS.md`](../deploy/dsh/AGENTS.md)「每晚复盘」加一步：会话回复为主、最多 2 次会话搜索（M3 的限制），拒收、催促各 2 次才生效。
+- 线上准则文件尚未写入，写入需要主人另行批准；仓库里的 `deploy/dsh/AGENTS.md` 是脱敏副本，要手工改线上原件，不能直接覆盖。
+
+**原方案落地步骤（完整版，供后续扩展参考）**：
 1. **新增规则文件与模板**：
    - 在仓库新增脱敏模板 `deploy/memory-template/proactive-rules.md`，运行时落盘至 `~/work/memory/proactive-rules.md`。
    - 写权限归属 Router 独占（与 `~/work/memory/` 一致），`Inbox`、`Radar`、`Todo`、`Ops` 等模块在发送主动提醒/邮件通知前**只读**引用。
