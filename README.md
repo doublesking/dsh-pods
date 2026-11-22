@@ -173,7 +173,7 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 
 ## 安全边界
 
-- **三层账号**：`dsh`（运行 dsh，无 `sudo`）、`podbrowser`（浏览器容器，nologin，与 `dsh` 互相隔离）、`root`（只经白名单触发）。
+- **三层账号**：`dsh`（运行 dsh，无 `sudo`）、浏览器容器（数字 UID 1002，宿主机上没有对应账号，与 `dsh` 互相隔离）、`root`（只经白名单触发）。
 - **root 白名单执行器 `pod-ops`**：Ops 在 `requests/` 放一个 JSON 请求，systemd path 单元唤醒 `runner.py` 执行写死的动作，不接受参数，同一 id 只执行一次，每个动作有每小时上限：
 
   | 动作 | 类型 | 规则 |
@@ -234,7 +234,7 @@ cd dsh-pod-ui && python3 -m http.server 4173 --bind 127.0.0.1
 
 完整步骤见 [DSH Pods 总体架构与从零复现部署指南](docs/DSH-Pods-总体架构与从零复现部署指南.md)，概要如下：
 
-1. 装系统依赖（`bubblewrap`、`nftables`、`socat` 等），建 `dsh`（UID 1001）和 `podbrowser`（UID 1002）两个账号，Node.js 装到 `/opt/node`。
+1. 装系统依赖（`bubblewrap`、`nftables`、`socat` 等），建 `dsh`（UID 1001）账号（浏览器容器用数字 UID 1002，不建账号），Node.js 装到 `/opt/node`。
 2. 全局安装 dsh，以 `dsh` 身份初始化 `~/work`，构建并安装 `dsh-pod-ui`、`dsh-email`，按 [`deploy/dsh/cordis.patch.yml.example`](deploy/dsh/cordis.patch.yml.example) 写 Cordis 补丁（权限 `0600`）。
 3. 装 [`deploy/systemd/`](deploy/systemd/) 里的服务单元和环境变量文件，dsh 只监听 `127.0.0.1:3083`，前面接反向代理。
 4. 按 [`deploy/browser/`](deploy/browser/) 部署 Pod 浏览器容器与出站围栏，配置 `bwrap` 里的 Playwright MCP。

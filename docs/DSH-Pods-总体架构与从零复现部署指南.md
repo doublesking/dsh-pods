@@ -47,8 +47,8 @@
 
 1. **DSH 运行用户（`dsh`，建议 UID 1001，无 `sudo` 权限）**
    - 拥有路径：`/home/dsh/`、`~/.dsh/`（权限 `0700`）、`/home/dsh/plugins/`、`/home/dsh/work/`。
-   - 敏感文件：凭据文件（`~/.dsh/.credentials.yaml`、`~/.dsh/profiles/personal/cordis.patch.yml`）严格设为 `0600`；环境变量文件 `/etc/dsh-personal.env` 设为 `0640`（属主 `root:dsh`）。
-2. **Pod 浏览器用户（`podbrowser`，建议 UID/GID 1002，Shell `/usr/sbin/nologin`）**
+   - 敏感文件：凭据文件（`~/.dsh/.credentials.yaml`、`~/.dsh/profiles/personal/cordis.patch.yml`）严格设为 `0600`；环境变量文件 `/etc/dsh-personal.env` 设为 `0600`（属主 `root:root`）：systemd 以 root 读取 `EnvironmentFile`，`dsh` 不需要读权限。
+2. **Pod 浏览器身份（数字 UID/GID 1002，宿主机上不建账号）**
    - 容器环境：`PUID/PGID=1002`，与 `dsh`（1001）互相隔离，切断浏览器控制权逃逸至 `~/.dsh` 凭据文件的路径。
    - 数据共享：下载目录 `/srv/pod-downloads`（`1002:1002`）以只读镜像挂载给 `surf/downloads/`。
 3. **系统特权边界（`root`，仅白名单触发）**
@@ -127,7 +127,7 @@ apt update && apt install -y curl git rsync socat bubblewrap nftables python3 ca
 
 # 1.2 创建非特权隔离账户
 groupadd -g 1001 dsh && useradd -u 1001 -g dsh -m -s /bin/bash dsh
-groupadd -g 1002 podbrowser && useradd -u 1002 -g podbrowser -m -s /usr/sbin/nologin podbrowser
+# 浏览器容器只用数字 UID/GID 1002（compose 里的 PUID/PGID），宿主机上不建 podbrowser 账号，也就没有可登录的身份
 
 # 1.3 安装 Node.js v24 到 /opt/node 并配置软链
 ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')
@@ -188,8 +188,8 @@ PUBLIC_DOMAIN=dsh.example.com
 ```
 
 ```bash
-chmod 640 /etc/dsh-personal.env
-chown root:dsh /etc/dsh-personal.env
+chmod 600 /etc/dsh-personal.env
+chown root:root /etc/dsh-personal.env
 ```
 
 创建 Systemd 服务文件 `/etc/systemd/system/dsh-personal.service`：
@@ -386,7 +386,7 @@ curl -sf -X POST http://127.0.0.1:3083/api/session/modelCatalog \
 | 4 | Web UI 与 Glow 主题 | 浏览器访问 `https://<PUBLIC_DOMAIN>/` | 正确显示亮蓝品牌标及侧栏，深浅色切换流畅 |
 | 5 | 邮件插件可用性 | 在 Inbox 会话中调用 `email_health` 工具 | 返回结构化健康状态或明确的账号配置指引 |
 | 6 | Pod 浏览器与 CDP | `docker ps \| grep pod-browser` 及 `curl -sf http://127.0.0.1:9224/json/version` | 两个容器 `Up`，CDP 返回 Chromium 版本 JSON |
-| 7 | 浏览器出站围栏 | `nft list table inet pod_browser_fence` 及容器内 `curl 169.254.169.254` | 规则正常存在；内网/元数据 IP 访问被立即 `reject` |
+| 7 | 浏览器出站围栏 | `nft list table inet pod_browser_fence` 及容器内 `curl 169.254.169.254` | 规则正常存在（逐条 `ip daddr <网段> reject`，或像线上那样用网段集合 `ip daddr @blocked_v4 … reject`）；内网/元数据 IP 访问被立即 `reject` |
 | 8 | bwrap MCP 沙箱隔离 | 以 `dsh` 用户执行 `/home/dsh/mcp/run.sh` 尝试读取系统敏感路径 | 正常启动 MCP 且无法读取 `/home/dsh/.dsh/.credentials.yaml` |
 | 9 | 五大模块与多层记忆 | 检查 `~/work/memory/INDEX.md`、`5` 个模块的 `AGENTS.md`，手动触发 `pod-history.service` | 文件均存在且属主为 `dsh:dsh`；Git 快照提交成功 |
-| 10 | 权限与敏感文件保护 | `stat -c "%a %U:%G" ~/.dsh/.credentials.yaml` 及 `sudo -l -U dsh` | 凭据权限为 `600 dsh:dsh`；`dsh` 账户无 `sudo` 权限 |
+| 10 | 权限与敏感文件保护 | `stat -c "%a %U:%G" ~/.dsh/.credentials.yaml` 及 `sudo -l -U dsh` | 凭据权限为 `600 dsh:dsh`；`/etc/dsh-personal.env` 为 `600 root:root`；`dsh` 账户无 `sudo` 权限；UID 1002 没有可登录的账号 |

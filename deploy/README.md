@@ -9,7 +9,7 @@
 | `dsh/AGENTS.md` | `/home/dsh/.dsh/AGENTS.md` | 全局行为准则（已脱敏，替换域名与邮箱占位符即可使用） |
 | `dsh/charter.md` | `/home/dsh/work/docs/charter.md` | Router-Worker 详细工作准则（已脱敏） |
 | `dsh/cordis.patch.yml.example` | `/home/dsh/.dsh/profiles/personal/cordis.patch.yml` | Cordis 插件与并发配置补丁（权限须设 `0600`） |
-| `systemd/dsh-personal.env.example` | `/etc/dsh-personal.env` | API Key 与公网域名环境变量（权限 `0640 root:dsh`） |
+| `systemd/dsh-personal.env.example` | `/etc/dsh-personal.env` | API Key 与公网域名环境变量（权限 `0600 root:root`） |
 | `systemd/dsh-personal.service` | `/etc/systemd/system/dsh-personal.service` | DSH 基座主服务单元 |
 | `browser/compose.yml` | `/srv/pod-browser/compose.yml` | 隔离 Chromium + socat CDP 边车容器编排 |
 | `browser/pod-browser-fence.nft` | `/etc/nftables/pod-browser-fence.nft` | 浏览器出站网络围栏（阻断宿主机与内网） |
