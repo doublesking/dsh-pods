@@ -1,0 +1,292 @@
+#!/usr/bin/env bash
+# DSH Pods 复现部署只读自检：把部署指南 §6.2 的验收清单能脚本化的部分逐项跑一遍。
+# 只读：不重启、不改配置、不写文件、不发问答（不耗 token），也不打开任何被 auditd 监视读取的凭据文件（只 stat）。
+# 用法：deploy/verify-e2e.sh [--trial] [--help]
+#   以 dsh 身份运行时，需要 root 的项（nft、auditctl、sudo -l、/etc/dsh-personal.env）记为 SKIP；
+#   需要这些项时由管理员用 `sudo bash deploy/verify-e2e.sh` 运行（命令同样只读）。
+#   --trial：检查试验实例（127.0.0.1:3084、~/.dsh-staging、profile personal-staging，没有 systemd 单元）。
+# 路径和端口都可以用同名环境变量覆盖，见下方「配置」。
+# 输出：第一行总体结论，之后一项一行「级别 | 序号 项目 | 结果」，级别 FAIL > PASS > SKIP。
+# 退出码：0 没有 FAIL；1 有 FAIL；2 参数错误。
+set -u
+export LC_ALL=C
+
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+
+TRIAL=0
+for arg in "$@"; do
+	case "$arg" in
+		--trial) TRIAL=1 ;;
+		-h|--help) usage; exit 0 ;;
+		*) echo "未知参数：$arg（见 --help）" >&2; exit 2 ;;
+	esac
+done
+
+# 配置
+DSH_USER_HOME="${DSH_USER_HOME:-/home/dsh}"
+if [ "$TRIAL" = 1 ]; then
+	VERIFY_PORT="${VERIFY_PORT:-3084}"
+	VERIFY_UNIT="${VERIFY_UNIT-}"
+	DSH_HOME="${DSH_HOME:-$DSH_USER_HOME/.dsh-staging}"
+	DSH_PROFILE="${DSH_PROFILE:-personal-staging}"
+else
+	VERIFY_PORT="${VERIFY_PORT:-3083}"
+	VERIFY_UNIT="${VERIFY_UNIT-dsh-personal}"
+	DSH_HOME="${DSH_HOME:-$DSH_USER_HOME/.dsh}"
+	DSH_PROFILE="${DSH_PROFILE:-personal}"
+fi
+WORK_DIR="${WORK_DIR:-$DSH_USER_HOME/work}"
+PLUGIN_DIR="${PLUGIN_DIR:-$DSH_USER_HOME/plugins}"
+MCP_RUN="${MCP_RUN:-$DSH_USER_HOME/mcp/run.sh}"
+ENV_FILE="${ENV_FILE:-/etc/dsh-personal.env}"
+CDP_URL="${CDP_URL:-http://127.0.0.1:9224/json/version}"
+REPO_DIR="${REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+MODULES="${MODULES:-inbox todo ops surf radar}"
+if [ -z "${NODE_BIN:-}" ]; then
+	if [ -x /opt/node/bin/node ]; then NODE_BIN=/opt/node/bin/node; else NODE_BIN="$(command -v node || true)"; fi
+fi
+IS_ROOT=0; [ "$(id -u)" = 0 ] && IS_ROOT=1
+
+LINES=()
+add() { LINES+=("$1 | $2 | $3"); }
+
+# 权限 + 属主，兼容 GNU 与 BSD stat（BSD 只在本地跑测试时用到）
+fmode() { stat -c '%a %U:%G' "$1" 2>/dev/null || stat -f '%Lp %Su:%Sg' "$1" 2>/dev/null; }
+
+# ss 在 /usr/sbin，dsh-personal 的 PATH 里没有这一层
+list_listeners() {
+	local ss_bin
+	ss_bin="$(command -v ss 2>/dev/null || { [ -x /usr/sbin/ss ] && echo /usr/sbin/ss; })"
+	if [ -n "$ss_bin" ]; then
+		"$ss_bin" -Htln 2>/dev/null | awk '{print $4}'
+	elif command -v netstat >/dev/null 2>&1; then
+		netstat -tln 2>/dev/null | awk 'NR>2 && $1 ~ /^tcp/{print $4}'
+	else
+		return 1
+	fi
+}
+
+# 某个端口的全部监听地址（去掉方括号和网卡后缀）
+listen_addrs() {
+	local port="$1" listening
+	listening="$(list_listeners)" || return 1
+	printf '%s\n' "$listening" | awk -v p="$port" '{n=split($0,a,":"); if (a[n]==p) {sub(":"p"$",""); print}}' \
+		| sed 's/%.*//; s/^\[//; s/\]$//' | sort -u
+}
+
+# 端口只在回环地址上监听：PASS / 没在听：FAIL / 有非回环地址：FAIL
+check_loopback_port() {
+	local id="$1" name="$2" port="$3" addrs bad
+	if ! addrs="$(listen_addrs "$port")"; then add SKIP "$id $name" "拿不到监听列表（ss 和 netstat 都不可用）"; return; fi
+	if [ -z "$addrs" ]; then add FAIL "$id $name" "$port 没在听"; return; fi
+	bad="$(grep -vxE '127\.0\.0\.1|::1' <<<"$addrs" | tr '\n' ' ')"
+	if [ -n "${bad// /}" ]; then add FAIL "$id $name" "$port 还监听在非回环地址：${bad% }"
+	else add PASS "$id $name" "$port 只监听在 $(tr '\n' ' ' <<<"$addrs" | sed 's/ $//')"; fi
+}
+
+pkg_version() { sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -n 1; }
+
+# 1 基座运行状态
+check_base() {
+	if [ -n "$VERIFY_UNIT" ]; then
+		local state
+		state="$(systemctl is-active "$VERIFY_UNIT" 2>/dev/null)"
+		if [ "$state" = active ]; then add PASS "1 基座服务" "$VERIFY_UNIT active"
+		else add FAIL "1 基座服务" "$VERIFY_UNIT ${state:-未知}"; fi
+	else
+		add SKIP "1 基座服务" "没有 systemd 单元（试验实例），只看端口"
+	fi
+	check_loopback_port 1 "基座端口" "$VERIFY_PORT"
+	local code
+	code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$VERIFY_PORT/" 2>/dev/null)"
+	case "$code" in
+		200|302|401) add PASS "1 基座 HTTP" "GET / 返回 $code" ;;
+		*) add FAIL "1 基座 HTTP" "GET / 返回 ${code:-000}" ;;
+	esac
+}
+
+# 2 已部署插件语法与版本
+check_syntax() {
+	if [ -z "$NODE_BIN" ]; then add FAIL "2 插件语法" "找不到 node"; return; fi
+	local entry name file ver
+	for entry in "dsh-pod-ui|$PLUGIN_DIR/dsh-pod-ui/lib/client.js|$PLUGIN_DIR/dsh-pod-ui/package.json" \
+		"dsh-pod-ui 入口|$PLUGIN_DIR/dsh-pod-ui/lib/index.js|" \
+		"pod-gemini 中转|$DSH_USER_HOME/agy/relay.mjs|"; do
+		IFS='|' read -r name file ver <<<"$entry"
+		if [ ! -f "$file" ]; then add FAIL "2 插件语法" "$name 不存在：$file"; continue; fi
+		if "$NODE_BIN" --check "$file" >/dev/null 2>&1; then
+			add PASS "2 插件语法" "$name 通过${ver:+（版本 $(pkg_version "$ver")）}"
+		else
+			add FAIL "2 插件语法" "$name 语法检查失败：$file"
+		fi
+	done
+}
+
+# 3 单元测试：在本仓库检出里跑（部署副本不一定带测试）；测试只写系统临时目录
+check_unit_tests() {
+	if [ -z "$NODE_BIN" ]; then add FAIL "3 单元测试" "找不到 node"; return; fi
+	local entry name dir glob files out
+	for entry in "dsh-pod-ui|dsh-pod-ui|tests" "pod-muse-nudge|pod-muse-nudge|test" "pod-gemini|pod-gemini|test"; do
+		IFS='|' read -r name dir glob <<<"$entry"
+		files=("$REPO_DIR/$dir/$glob"/*.test.mjs)
+		if [ ! -f "${files[0]}" ]; then add SKIP "3 单元测试" "$name：$REPO_DIR 下没有测试"; continue; fi
+		if out="$(cd "$REPO_DIR/$dir" && "$NODE_BIN" --test --test-reporter=tap "${files[@]}" 2>&1)"; then
+			add PASS "3 单元测试" "$name $(sed -n 's/^# pass \([0-9]*\)$/\1/p' <<<"$out" | tail -n 1) 项通过"
+		else
+			add FAIL "3 单元测试" "$name 失败 $(sed -n 's/^# fail \([0-9]*\)$/\1/p' <<<"$out" | tail -n 1) 项"
+		fi
+	done
+}
+
+# 6 Pod 浏览器与 CDP
+check_browser() {
+	local out
+	if out="$(curl -sf --max-time 5 "$CDP_URL" 2>/dev/null)" && grep -q '"Browser"' <<<"$out"; then
+		add PASS "6 浏览器 CDP" "$(sed -n 's/.*"Browser": *"\([^"]*\)".*/\1/p' <<<"$out" | head -n 1)"
+	else
+		add FAIL "6 浏览器 CDP" "$CDP_URL 没有返回版本信息"
+	fi
+	check_loopback_port 6 "接管页端口" 3000
+	if command -v docker >/dev/null 2>&1 && out="$(docker ps --format '{{.Names}} {{.Status}}' 2>/dev/null)"; then
+		local c missing=()
+		for c in pod-browser pod-browser-cdp; do grep -qE "^$c Up" <<<"$out" || missing+=("$c"); done
+		if [ ${#missing[@]} -eq 0 ]; then add PASS "6 浏览器容器" "pod-browser、pod-browser-cdp 都是 Up"
+		else add FAIL "6 浏览器容器" "没在运行：${missing[*]}"; fi
+	else
+		add SKIP "6 浏览器容器" "当前账号用不了 docker"
+	fi
+}
+
+# 7 出站围栏与审计围栏（读规则要 root）
+check_fences() {
+	local state
+	state="$(systemctl is-active pod-browser-fence 2>/dev/null)"
+	if [ "$state" = active ]; then add PASS "7 浏览器围栏服务" "pod-browser-fence active"
+	else add FAIL "7 浏览器围栏服务" "pod-browser-fence ${state:-未知}"; fi
+	if [ "$IS_ROOT" != 1 ]; then
+		add SKIP "7 浏览器围栏规则" "nft list 需要 root"
+		add SKIP "7 审计围栏规则" "auditctl -l 需要 root"
+		return
+	fi
+	local rules net missing=()
+	if rules="$(nft list table inet pod_browser_fence 2>/dev/null)"; then
+		for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16; do
+			grep -qE "ip daddr $net reject" <<<"$rules" || missing+=("$net")
+		done
+		if [ ${#missing[@]} -eq 0 ]; then add PASS "7 浏览器围栏规则" "内网与元数据网段都是 reject"
+		else add FAIL "7 浏览器围栏规则" "缺少 reject：${missing[*]}"; fi
+	else
+		add FAIL "7 浏览器围栏规则" "表 inet pod_browser_fence 不存在"
+	fi
+	local key
+	missing=()
+	rules="$(auditctl -l 2>/dev/null)"
+	for key in fence_secret fence_decoy fence_tamper fence_exec; do
+		grep -q "key=$key" <<<"$rules" || missing+=("$key")
+	done
+	if [ ${#missing[@]} -eq 0 ]; then add PASS "7 审计围栏规则" "$(grep -c 'key=fence_' <<<"$rules") 条 fence_ 规则已加载"
+	else add FAIL "7 审计围栏规则" "缺少：${missing[*]}"; fi
+}
+
+# 8 bwrap MCP 启动器：只做静态检查。真正去读凭据验证隔离会命中 fence_secret，要人工做
+check_mcp() {
+	if [ ! -f "$MCP_RUN" ]; then add FAIL "8 MCP 沙箱" "$MCP_RUN 不存在"; return; fi
+	if ! bash -n "$MCP_RUN" 2>/dev/null; then add FAIL "8 MCP 沙箱" "$MCP_RUN 语法错误"; return; fi
+	if grep -q 'bwrap' "$MCP_RUN" && grep -q -- '--unshare-all' "$MCP_RUN"; then
+		add PASS "8 MCP 沙箱" "启动器经 bwrap --unshare-all 启动"
+	else
+		add FAIL "8 MCP 沙箱" "启动器里没有 bwrap --unshare-all"
+	fi
+}
+
+# 9 模块与记忆
+check_memory() {
+	local index="$WORK_DIR/memory/INDEX.md" lines bytes
+	if [ -f "$index" ]; then
+		lines="$(wc -l <"$index" | tr -d ' ')"; bytes="$(wc -c <"$index" | tr -d ' ')"
+		if [ "$lines" -le 80 ] && [ "$bytes" -le 4096 ]; then add PASS "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节"
+		else add FAIL "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节（上限 80 行 / 4096 字节）"; fi
+	else
+		add FAIL "9 记忆索引" "$index 不存在"
+	fi
+	local m f missing=() wrong=()
+	for m in $MODULES; do
+		f="$WORK_DIR/modules/$m/AGENTS.md"
+		if [ ! -f "$f" ]; then missing+=("$m"); continue; fi
+		case "$(fmode "$f")" in *" dsh:dsh") ;; *) wrong+=("$m") ;; esac
+	done
+	if [ ${#missing[@]} -gt 0 ]; then add FAIL "9 模块准则" "缺少 AGENTS.md：${missing[*]}"
+	elif [ ${#wrong[@]} -gt 0 ]; then add FAIL "9 模块准则" "属主不是 dsh:dsh：${wrong[*]}"
+	else add PASS "9 模块准则" "$(wc -w <<<"$MODULES" | tr -d ' ') 个模块的 AGENTS.md 都在，属主 dsh:dsh"; fi
+	# 只看上次快照的结果，不手动触发（触发会提交一次快照）
+	local timer result
+	timer="$(systemctl is-active pod-history.timer 2>/dev/null)"
+	result="$(systemctl show pod-history.service -p Result --value 2>/dev/null)"
+	if [ "$timer" = active ] && [ "$result" = success ]; then add PASS "9 每日快照" "pod-history.timer active，上次结果 success"
+	else add FAIL "9 每日快照" "pod-history.timer ${timer:-未知}，上次结果 ${result:-未知}"; fi
+}
+
+# 10 账号与敏感文件：只 stat，不打开
+expect_mode() {
+	local name="$1" file="$2" want="$3" got
+	if [ ! -e "$file" ]; then add FAIL "10 $name" "$file 不存在"; return; fi
+	got="$(fmode "$file")"
+	if [ "$got" = "$want" ]; then add PASS "10 $name" "$got"
+	else add FAIL "10 $name" "$got（应为 $want）"; fi
+}
+
+check_accounts() {
+	expect_mode "~/.dsh 目录" "$DSH_HOME" "700 dsh:dsh"
+	expect_mode "凭据文件" "$DSH_HOME/.credentials.yaml" "600 dsh:dsh"
+	expect_mode "Cordis 补丁" "$DSH_HOME/profiles/$DSH_PROFILE/cordis.patch.yml" "600 dsh:dsh"
+	if [ -r "$(dirname "$ENV_FILE")" ] && [ -e "$ENV_FILE" ] || [ "$IS_ROOT" = 1 ]; then
+		expect_mode "环境变量文件" "$ENV_FILE" "640 root:dsh"
+	else
+		add SKIP "10 环境变量文件" "$ENV_FILE 看不到"
+	fi
+	local groups
+	groups="$(id -nG dsh 2>/dev/null)"
+	if [ -z "$groups" ]; then add FAIL "10 dsh 无 sudo" "没有 dsh 账号"
+	elif grep -qwE 'wheel|sudo|admin' <<<"$groups"; then add FAIL "10 dsh 无 sudo" "dsh 在特权组里：$groups"
+	elif [ "$IS_ROOT" = 1 ]; then
+		if sudo -n -l -U dsh 2>/dev/null | grep -q 'may run'; then add FAIL "10 dsh 无 sudo" "sudo -l -U dsh 列出了可执行命令"
+		else add PASS "10 dsh 无 sudo" "不在特权组，sudoers 里也没有"; fi
+	else
+		add PASS "10 dsh 无 sudo" "不在 wheel/sudo 组（sudoers 要 root 才能查）"
+	fi
+	local shell
+	shell="$(getent passwd podbrowser 2>/dev/null | cut -d: -f7)"
+	case "$shell" in
+		*/nologin|*/false) add PASS "10 podbrowser 不能登录" "shell 是 $shell" ;;
+		"") add FAIL "10 podbrowser 不能登录" "没有 podbrowser 账号" ;;
+		*) add FAIL "10 podbrowser 不能登录" "shell 是 $shell" ;;
+	esac
+}
+
+check_manual() {
+	add SKIP "4 Web UI 与 Glow 主题" "人工：浏览器打开公网地址看品牌标、侧栏和深浅色切换"
+	add SKIP "5 邮件插件" "人工：在 Inbox 会话里调用 email_health"
+	add SKIP "8 MCP 隔离实测" "人工：实测读凭据会命中 fence_secret 审计，脚本不做"
+}
+
+check_base
+check_syntax
+check_unit_tests
+check_browser
+check_fences
+check_mcp
+check_memory
+check_accounts
+check_manual
+
+fails=0; passes=0; skips=0
+for l in "${LINES[@]}"; do
+	case "$l" in FAIL*) fails=$((fails+1)) ;; PASS*) passes=$((passes+1)) ;; SKIP*) skips=$((skips+1)) ;; esac
+done
+if [ "$fails" -gt 0 ]; then overall=FAIL; else overall=PASS; fi
+target="127.0.0.1:$VERIFY_PORT"; [ "$TRIAL" = 1 ] && target="$target（试验实例）"
+echo "总体 $overall（FAIL $fails · PASS $passes · SKIP $skips）· $target · $(TZ=Asia/Shanghai date '+%F %H:%M') CST"
+for level in FAIL PASS SKIP; do
+	for l in "${LINES[@]}"; do [[ "$l" == "$level "* ]] && echo "$l"; done
+done
+[ "$fails" -eq 0 ]

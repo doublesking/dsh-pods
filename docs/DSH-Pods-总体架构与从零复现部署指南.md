@@ -376,6 +376,8 @@ curl -sf -X POST http://127.0.0.1:3083/api/session/modelCatalog \
 
 ### 6.2 复现部署 10 项逐项验收清单
 
+> 第 1–3、6–10 项可以用 [`deploy/verify-e2e.sh`](../deploy/verify-e2e.sh) 一次跑完（只读，不重启、不改配置、不耗 token）。以 `dsh` 运行时，需要 root 的检查（`nft`、`auditctl`、`sudo -l`）记为 `SKIP`，需要时由管理员 `sudo bash deploy/verify-e2e.sh`；第 4、5 项和第 8 项的读凭据实测仍需人工（实测会命中 `fence_secret` 审计）。
+
 | 序号 | 检查项 | 验证命令或测试方法 | 预期结果 |
 | --- | --- | --- | --- |
 | 1 | DSH 基座运行状态 | `systemctl is-active dsh-personal && ss -tlnp \| grep 3083` | 输出 `active` 且仅监听 `127.0.0.1:3083` |
