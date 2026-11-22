@@ -164,13 +164,14 @@ check_browser() {
 # 打印 nft 规则里没有被 reject 的内网与元数据网段。两种写法都认：
 # 仓库模板逐条写 `ip daddr <网段> reject`；线上用 `ip daddr @<集合> … reject` 引用网段集合。
 fence_missing() {
-	local rules="$1" net name elems=""
-	for name in $(grep -oE 'ip daddr @[A-Za-z0-9_]+ .*reject' <<<"$rules" | sed -E 's/^ip daddr @([A-Za-z0-9_]+).*/\1/' | sort -u); do
+	# 中间只许有 counter：limit、meta 等条件会让部分流量漏过 reject
+	local rules="$1" net name elems="" cnt='( counter( packets [0-9]+ bytes [0-9]+)?)?'
+	for name in $(grep -oE "ip daddr @[A-Za-z0-9_]+$cnt reject" <<<"$rules" | sed -E 's/^ip daddr @([A-Za-z0-9_]+).*/\1/' | sort -u); do
 		elems+="$(awk -v n="$name" '$1 == "set" && $2 == n && $3 == "{" { f = 1 } f { print } f && /^[[:space:]]*}[[:space:]]*$/ { exit }' <<<"$rules" \
 			| grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?')"$'\n'
 	done
 	for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16; do
-		grep -qE "ip daddr $net reject" <<<"$rules" || grep -qxF "$net" <<<"$elems" || echo "$net"
+		grep -qE "ip daddr $net$cnt reject" <<<"$rules" || grep -qxF "$net" <<<"$elems" || echo "$net"
 	done
 }
 

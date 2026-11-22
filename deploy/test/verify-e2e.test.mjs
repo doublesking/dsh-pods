@@ -152,5 +152,7 @@ test('recognizes both per-network reject lines and a rejected address set', () =
   ].join('\n')
   assert.deepEqual(fenceMissing(withSet('0.0.0.0/8, 10.0.0.0/8,\n\t\t\t     100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12,\n\t\t\t     192.168.0.0/16, 240.0.0.0/4')), [])
   assert.deepEqual(fenceMissing(withSet('10.0.0.0/8, 172.16.0.0/12')), ['192.168.0.0/16', '169.254.0.0/16'])
-  assert.deepEqual(fenceMissing(withSet('10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16').replace('reject', 'accept')), ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'])
+  const all = withSet('10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16')
+  assert.deepEqual(fenceMissing(all.replace('counter packets 0 bytes 0 reject', 'limit rate 10/minute reject')), ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'])
+  assert.deepEqual(fenceMissing(all.replace('reject', 'accept')), ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'])
 })
