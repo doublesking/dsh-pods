@@ -182,9 +182,9 @@ check_fences() {
 	missing=()
 	rules="$(auditctl -l 2>/dev/null)"
 	for key in fence_secret fence_decoy fence_tamper fence_exec; do
-		grep -q "key=$key" <<<"$rules" || missing+=("$key")
+		grep -qE "(-k |key=)$key( |$)" <<<"$rules" || missing+=("$key")
 	done
-	if [ ${#missing[@]} -eq 0 ]; then add PASS "7 审计围栏规则" "$(grep -c 'key=fence_' <<<"$rules") 条 fence_ 规则已加载"
+	if [ ${#missing[@]} -eq 0 ]; then add PASS "7 审计围栏规则" "$(grep -cE '(-k |key=)fence_' <<<"$rules") 条 fence_ 规则已加载"
 	else add FAIL "7 审计围栏规则" "缺少：${missing[*]}"; fi
 }
 
