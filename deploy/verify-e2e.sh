@@ -222,10 +222,13 @@ check_memory() {
 	elif [ ${#wrong[@]} -gt 0 ]; then add FAIL "9 模块准则" "属主不是 dsh:dsh：${wrong[*]}"
 	else add PASS "9 模块准则" "$(wc -w <<<"$MODULES" | tr -d ' ') 个模块的 AGENTS.md 都在，属主 dsh:dsh"; fi
 	# 只看上次快照的结果，不手动触发（触发会提交一次快照）
-	local timer result
+	local timer result load
 	timer="$(systemctl is-active pod-history.timer 2>/dev/null)"
+	load="$(systemctl show pod-history.service -p LoadState --value 2>/dev/null)"
+	# 未安装的单元 Result 也是 success，要先看 LoadState
 	result="$(systemctl show pod-history.service -p Result --value 2>/dev/null)"
-	if [ "$timer" = active ] && [ "$result" = success ]; then add PASS "9 每日快照" "pod-history.timer active，上次结果 success"
+	if [ "$load" != loaded ]; then add FAIL "9 每日快照" "pod-history.service 未安装（LoadState ${load:-未知}）"
+	elif [ "$timer" = active ] && [ "$result" = success ]; then add PASS "9 每日快照" "pod-history.timer active，上次结果 success"
 	else add FAIL "9 每日快照" "pod-history.timer ${timer:-未知}，上次结果 ${result:-未知}"; fi
 }
 
