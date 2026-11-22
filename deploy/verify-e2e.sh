@@ -42,6 +42,8 @@ MCP_RUN="${MCP_RUN:-$DSH_USER_HOME/mcp/run.sh}"
 ENV_FILE="${ENV_FILE:-/etc/dsh-personal.env}"
 CDP_URL="${CDP_URL:-http://127.0.0.1:9224/json/version}"
 REPO_DIR="${REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+# 单元测试要 cd 进插件目录，相对路径会失效
+REPO_DIR="$(cd "$REPO_DIR" 2>/dev/null && pwd || echo "$REPO_DIR")"
 MODULES="${MODULES:-inbox todo ops surf radar}"
 if [ -z "${NODE_BIN:-}" ]; then
 	if [ -x /opt/node/bin/node ]; then NODE_BIN=/opt/node/bin/node; else NODE_BIN="$(command -v node || true)"; fi
