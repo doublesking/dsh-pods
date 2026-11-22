@@ -1,6 +1,6 @@
 # Linger 借鉴与功能落地方案（提案）
 
-- **状态**：方案提案，**暂不执行**（待主人拍板启动后分阶段落地）
+- **状态**：方案提案。⑤b 只读自检脚本已落地（2026-11-22，`deploy/verify-e2e.sh`）；其余各项**暂不执行**（待主人拍板启动后分阶段落地）
 - **日期**：2026-11-20
 - **参考来源**：[simplexai-labs/linger](https://github.com/simplexai-labs/linger)（另参考第三方评测 [Hermes AI News](https://hermes-ai.net/news/simplexai-s-linger-runs-a-full-ai-agent-on-your-pc-for-free/)）
 - **适用范围**：DSH Pods 路线图「阶段 2（团队不解散）」「阶段 3（主动）」及底座演进
@@ -146,7 +146,8 @@
    - 暂缓原因：目前只有 `pod-gemini` 和 `Muse` 两个外援，且 `Muse` 的状态集（含 `interrupted`、`login-lost`）与下文列出的 5 个状态并不一致，现在写统一 Schema 属于过早抽象。等确定接入第三种外援时再启动，以下内容仅作参考。
    - 新增设计文档 `docs/external-runtime-adapter.md`，抽象外援的最小统一接口：输入契约（`brief.md` / `@runtime` 头）、状态机（`queued` / `running` / `done` / `awaiting-approval` / `failed`）、统一的 `board.json` Schema、超时降级策略与沙箱隔离要求。
    - 不强行重构已稳定运行的 `pod-gemini` 与 `Muse`，而是作为未来接入第三种外援（如 Claude Code CLI / Codex CLI）时的统一准入标准，同时便于 `dsh-pod-ui` 用一套组件展示所有外援状态。
-2. **新增端到端实测验收脚本**：
+2. **新增端到端实测验收脚本（✅ 已落地只读部分：[`deploy/verify-e2e.sh`](../deploy/verify-e2e.sh)）**：
+   - 已实现：§6.2 中可脚本化的检查；需要 root 的项以 `dsh` 运行时记 SKIP。未实现：真实问答探针（会耗 token 并写账本，不属于只读检查；dsh 的问答接口在仓库里也没有文档），待在试验实例上摸清接口后另议。
    - 在 `deploy/` 下新增只读验收脚本 `deploy/verify-e2e.sh`（不修改生产配置、不重启服务），自动检查：
      - 账号权限边界（`dsh` 无 sudo、`podbrowser` nologin）
      - `dsh-personal` 仅监听 `127.0.0.1:3083`

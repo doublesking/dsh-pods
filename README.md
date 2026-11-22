@@ -197,7 +197,7 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 | [`pod-ops/`](pod-ops/) | root 白名单执行器 `runner.py` 与 systemd 单元 |
 | [`fence/`](fence/) | auditd 围栏规则 |
 | [`modules/`](modules/) | 六个模块的 `AGENTS.md`、模板与脚本 |
-| [`deploy/`](deploy/) | 脱敏配置模板：全局准则、Cordis 补丁、systemd、浏览器、记忆骨架、`dsh-auth-gate` 补丁 |
+| [`deploy/`](deploy/) | 脱敏配置模板：全局准则、Cordis 补丁、systemd、浏览器、记忆骨架、`dsh-auth-gate` 补丁；`verify-e2e.sh` 只读自检脚本 |
 | [`docs/`](docs/) | 架构与部署指南、演进脉络、评估与方案文档；`docs/images/` 是本 README 的截图 |
 
 ## 本地构建、测试与预览
@@ -216,6 +216,9 @@ cd ../pod-muse-nudge && node --test test/*.test.mjs
 
 # pod-gemini
 cd ../pod-gemini && node --check relay.mjs && node --test test/*.test.mjs
+
+# deploy/verify-e2e.sh 只读自检脚本
+cd .. && bash -n deploy/verify-e2e.sh && node --test deploy/test/*.test.mjs
 ```
 
 本地预览 UI（静态页，不需要 dsh）：
@@ -237,7 +240,7 @@ cd dsh-pod-ui && python3 -m http.server 4173 --bind 127.0.0.1
 4. 按 [`deploy/browser/`](deploy/browser/) 部署 Pod 浏览器容器与出站围栏，配置 `bwrap` 里的 Playwright MCP。
 5. 放好全局准则、`charter.md`、记忆骨架和六个模块目录；装 `pod-ops`、审计围栏规则和健康探针。
 6. 需要公网登录时，按 [`deploy/dsh-auth-gate/README.md`](deploy/dsh-auth-gate/README.md) 离线安装打过补丁的登录插件（服务停着时装，不要对运行中的实例跑 `dsh plugin`）。
-7. 按指南第 6 节的 10 项清单逐项验收。
+7. 按指南第 6 节的 10 项清单逐项验收；能脚本化的项可以跑 [`deploy/verify-e2e.sh`](deploy/verify-e2e.sh)（只读，不耗 token）。
 
 配置模板一览见 [deploy/README.md](deploy/README.md)。所有模板都已脱敏，域名、邮箱、密钥用占位符代替。
 
@@ -253,6 +256,10 @@ cd dsh-pod-ui && python3 -m http.server 4173 --bind 127.0.0.1
 | [评估报告](docs/评估报告.md) / [改进实施文档](docs/改进实施文档.md) | 全局评估与改进计划 |
 | [dsh-auth-gate 补丁说明](deploy/dsh-auth-gate/README.md) | 登录页补丁范围、离线装法、两个线上坑 |
 | [Linger 借鉴与功能落地方案（提案）](docs/Linger借鉴与功能落地方案.md) | 借鉴 `simplexai-labs/linger` 的 5 项功能落地方案（暂不执行，实施时须在 README 注明来源） |
+
+## 设计参考与致谢
+
+- [`deploy/verify-e2e.sh`](deploy/verify-e2e.sh) 只读自检的思路参考自 [`simplexai-labs/linger`](https://github.com/simplexai-labs/linger)「装完要真跑通才算完成」的验收方式，仅借鉴设计思路，未复用源码。
 
 ---
 

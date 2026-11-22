@@ -1,0 +1,128 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'verify-e2e.sh')
+
+function write(file, text, mode = 0o644) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, text, { mode })
+  fs.chmodSync(file, mode)
+}
+
+function makeHome({ indexLines = 10, mcp = 'exec bwrap --unshare-all -- node cli.js\n' } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-e2e-'))
+  const home = path.join(root, 'home')
+  write(path.join(home, '.dsh/.credentials.yaml'), 'placeholder: x\n', 0o600)
+  write(path.join(home, '.dsh/profiles/personal/cordis.patch.yml'), 'webserver: {}\n', 0o600)
+  fs.chmodSync(path.join(home, '.dsh'), 0o700)
+  write(path.join(home, 'work/memory/INDEX.md'), '- line\n'.repeat(indexLines))
+  for (const m of ['inbox', 'todo', 'ops', 'surf', 'radar']) write(path.join(home, `work/modules/${m}/AGENTS.md`), '# x\n')
+  write(path.join(home, 'mcp/run.sh'), `#!/usr/bin/env bash\n${mcp}`, 0o755)
+  write(path.join(home, 'plugins/dsh-pod-ui/lib/client.js'), 'export const a = 1\n')
+  write(path.join(home, 'plugins/dsh-pod-ui/lib/index.js'), 'export const b = 2\n')
+  write(path.join(home, 'plugins/dsh-pod-ui/package.json'), '{\n  "name": "dsh-pod-ui",\n  "version": "9.9.9"\n}\n')
+  write(path.join(home, 'agy/relay.mjs'), 'const ok = true\n')
+  return { root, home }
+}
+
+function run(home, root, args = []) {
+  const r = spawnSync('bash', [SCRIPT, ...args], {
+    encoding: 'utf8',
+    env: {
+      PATH: process.env.PATH,
+      DSH_USER_HOME: home,
+      VERIFY_UNIT: '',
+      VERIFY_PORT: '1',
+      CDP_URL: 'http://127.0.0.1:1/json/version',
+      ENV_FILE: path.join(root, 'missing.env'),
+      REPO_DIR: path.join(root, 'no-repo'),
+      NODE_BIN: process.execPath,
+    },
+  })
+  return { ...r, lines: r.stdout.trim().split('\n') }
+}
+
+function line(lines, item) {
+  return lines.find((l) => l.split(' | ')[1] === item)
+}
+
+function snapshot(dir) {
+  const out = []
+  for (const entry of fs.readdirSync(dir, { recursive: true })) {
+    const st = fs.statSync(path.join(dir, entry))
+    out.push(`${entry} ${st.mode} ${st.size} ${st.mtimeMs}`)
+  }
+  return out.sort()
+}
+
+test('prints a summary line and one "level | item | result" line per check', () => {
+  const { root, home } = makeHome()
+  const r = run(home, root)
+  assert.equal(r.status, 1)
+  assert.match(r.lines[0], /^总体 FAIL（FAIL \d+ · PASS \d+ · SKIP \d+）· 127\.0\.0\.1:1 · /)
+  for (const l of r.lines.slice(1)) assert.match(l, /^(FAIL|PASS|SKIP) \| \d+ [^|]+ \| .+$/)
+  const levels = r.lines.slice(1).map((l) => l.split(' ')[0])
+  assert.deepEqual(levels, [...levels].sort((a, b) => ['FAIL', 'PASS', 'SKIP'].indexOf(a) - ['FAIL', 'PASS', 'SKIP'].indexOf(b)))
+})
+
+test('checks deployed files without changing them', () => {
+  const { root, home } = makeHome()
+  const before = snapshot(root)
+  const r = run(home, root)
+  assert.deepEqual(snapshot(root), before)
+  assert.match(line(r.lines, '2 插件语法'), /^PASS .*dsh-pod-ui 通过（版本 9\.9\.9）/)
+  assert.match(line(r.lines, '9 记忆索引'), /^PASS .*INDEX\.md 10 行/)
+  assert.match(line(r.lines, '8 MCP 沙箱'), /^PASS /)
+  assert.match(line(r.lines, '10 凭据文件'), /600 /)
+  assert.match(line(r.lines, '1 基座服务'), /^SKIP /)
+  assert.match(line(r.lines, '3 单元测试'), /^SKIP /)
+  assert.match(line(r.lines, '10 环境变量文件'), /^SKIP /)
+})
+
+test('flags an oversized memory index and an unsandboxed MCP launcher', () => {
+  const { root, home } = makeHome({ indexLines: 81, mcp: 'exec node cli.js\n' })
+  const r = run(home, root)
+  assert.match(line(r.lines, '9 记忆索引'), /^FAIL .*81 行/)
+  assert.match(line(r.lines, '8 MCP 沙箱'), /^FAIL .*没有 bwrap/)
+})
+
+test('reports a missing deployed plugin as FAIL', () => {
+  const { root, home } = makeHome()
+  fs.rmSync(path.join(home, 'agy'), { recursive: true })
+  const r = run(home, root)
+  assert.ok(r.lines.some((l) => /^FAIL \| 2 插件语法 \| pod-gemini 中转 不存在/.test(l)))
+})
+
+test('--trial targets the staging port and DSH_HOME', () => {
+  const { root, home } = makeHome()
+  const r = spawnSync('bash', [SCRIPT, '--trial'], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, DSH_USER_HOME: home, REPO_DIR: path.join(root, 'no-repo'), CDP_URL: 'http://127.0.0.1:1/' },
+  })
+  assert.match(r.stdout, /127\.0\.0\.1:3084（试验实例）/)
+  assert.match(r.stdout, /SKIP \| 1 基座服务 \| 没有 systemd 单元/)
+  assert.ok(r.stdout.includes(`${home}/.dsh-staging 不存在`))
+  assert.ok(r.stdout.includes(`${home}/work-staging/memory/INDEX.md 不存在`))
+})
+
+test('rejects unknown arguments', () => {
+  const r = spawnSync('bash', [SCRIPT, '--bogus'], { encoding: 'utf8' })
+  assert.equal(r.status, 2)
+})
+
+test('runs the plugin unit tests from a relative REPO_DIR', () => {
+  const repo = path.join(path.dirname(SCRIPT), '..')
+  const r = spawnSync('bash', [SCRIPT], {
+    encoding: 'utf8',
+    cwd: repo,
+    env: { PATH: process.env.PATH, REPO_DIR: '.', NODE_BIN: process.execPath, VERIFY_UNIT: '', VERIFY_PORT: '1', CDP_URL: 'http://127.0.0.1:1/' },
+  })
+  const tests = r.stdout.split('\n').filter((l) => l.split(' | ')[1] === '3 单元测试')
+  assert.equal(tests.length, 3)
+  for (const l of tests) assert.match(l, /^PASS .* \d+ 项通过$/)
+})
