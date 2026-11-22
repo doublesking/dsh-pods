@@ -9,3 +9,4 @@
 | `project.md` | project | normal | 进行中项目的当前阶段与关键约束 |
 | `lesson.md` | lesson | normal | 实测踩坑与非显而易见的经验教训 |
 | `reference.md` | reference | normal | 环境路径、端口、服务拓扑参考（不含凭据） |
+| `proactive-rules.md` | user | normal | 主动推送规则（Ops、Todo 试点）：必达、显式偏好、静默、提前 |
