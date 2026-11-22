@@ -107,6 +107,7 @@ test('--trial targets the staging port and DSH_HOME', () => {
   assert.match(r.stdout, /127\.0\.0\.1:3084（试验实例）/)
   assert.match(r.stdout, /SKIP \| 1 基座服务 \| 没有 systemd 单元/)
   assert.ok(r.stdout.includes(`${home}/.dsh-staging 不存在`))
+  assert.ok(r.stdout.includes(`${home}/work-staging/memory/INDEX.md 不存在`))
 })
 
 test('rejects unknown arguments', () => {

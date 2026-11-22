@@ -4,7 +4,7 @@
 # 用法：deploy/verify-e2e.sh [--trial] [--help]
 #   以 dsh 身份运行时，需要 root 的项（nft、auditctl、sudo -l、/etc/dsh-personal.env）记为 SKIP；
 #   需要这些项时由管理员用 `sudo bash deploy/verify-e2e.sh` 运行（命令同样只读）。
-#   --trial：检查试验实例（127.0.0.1:3084、~/.dsh-staging、profile personal-staging，没有 systemd 单元）。
+#   --trial：检查试验实例（127.0.0.1:3084、~/.dsh-staging、~/work-staging、profile personal-staging，没有 systemd 单元）。
 # 路径和端口都可以用同名环境变量覆盖，见下方「配置」。
 # 输出：第一行总体结论，之后一项一行「级别 | 序号 项目 | 结果」，级别 FAIL > PASS > SKIP。
 # 退出码：0 没有 FAIL；1 有 FAIL；2 参数错误。
@@ -29,13 +29,14 @@ if [ "$TRIAL" = 1 ]; then
 	VERIFY_UNIT="${VERIFY_UNIT-}"
 	DSH_HOME="${DSH_HOME:-$DSH_USER_HOME/.dsh-staging}"
 	DSH_PROFILE="${DSH_PROFILE:-personal-staging}"
+	WORK_DIR="${WORK_DIR:-$DSH_USER_HOME/work-staging}"
 else
 	VERIFY_PORT="${VERIFY_PORT:-3083}"
 	VERIFY_UNIT="${VERIFY_UNIT-dsh-personal}"
 	DSH_HOME="${DSH_HOME:-$DSH_USER_HOME/.dsh}"
 	DSH_PROFILE="${DSH_PROFILE:-personal}"
+	WORK_DIR="${WORK_DIR:-$DSH_USER_HOME/work}"
 fi
-WORK_DIR="${WORK_DIR:-$DSH_USER_HOME/work}"
 PLUGIN_DIR="${PLUGIN_DIR:-$DSH_USER_HOME/plugins}"
 MCP_RUN="${MCP_RUN:-$DSH_USER_HOME/mcp/run.sh}"
 ENV_FILE="${ENV_FILE:-/etc/dsh-personal.env}"
