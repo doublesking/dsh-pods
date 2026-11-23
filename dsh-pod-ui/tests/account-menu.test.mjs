@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	ledgerWithinDays,
 	accountMenuItems,
 	fileMenuItems,
 	initialsOf,
@@ -238,4 +239,16 @@ test("readerNav: search results step through hits in list order", () => {
 	assert.equal(nav.next.path, "b");
 	assert.equal(nav.prev, null);
 	assert.equal(nav.nextLabel, "下一条结果");
+});
+
+test("ledgerWithinDays drops days older than the span even when dates have gaps", () => {
+	const now = new Date(2026, 10, 23, 12);
+	const days = ["2026-11-23", "2026-08-26", "2026-08-25", "2025-01-01"].map((d) => ({ path: `.agent-log/${d}.md` }));
+	assert.deepEqual(ledgerWithinDays(days, now, 90).map((d) => d.path), [".agent-log/2026-11-23.md", ".agent-log/2026-08-26.md"]);
+});
+
+test("searchDocs matches the file name, not only the display label", () => {
+	const docs = [{ kind: "ledger", path: ".agent-log/2026-11-20.md", label: "11月20日", text: "- 09:10 | 备份" }];
+	assert.equal(searchDocs(docs, "2026-11-20").length, 1);
+	assert.equal(searchDocs([{ kind: "memory", path: "memory/decision-nas.md", label: "decision nas", text: "x" }], "decision-nas.md").length, 1);
 });

@@ -77,6 +77,12 @@ export function localDay(date) {
 }
 
 /** 账本目录列表 → 最近 limit 天，新的在前：{ path, label, hint }。 */
+/** 只留 now 往前 days 天内（含今天）的账本日；目录里的日期可能有缺口，按条数截不等于按天数截。 */
+export function ledgerWithinDays(days, now, span) {
+	const cutoff = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (span - 1)));
+	return (days ?? []).filter((day) => day.path.slice(LEDGER_FOLDER.length + 1, LEDGER_FOLDER.length + 11) >= cutoff);
+}
+
 export function pickLedgerDays(entries, now, limit = 7) {
 	const today = localDay(now);
 	const yesterday = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
@@ -247,7 +253,7 @@ export function searchDocs(docs, query) {
 	for (const doc of docs ?? []) {
 		if (typeof doc?.text !== "string") continue;
 		const lower = doc.text.toLowerCase();
-		const name = String(doc.label ?? "").toLowerCase();
+		const name = `${doc.label ?? ""}\n${doc.path ?? ""}`.toLowerCase();
 		if (!terms.every((t) => lower.includes(t) || name.includes(t))) continue;
 		const count = terms.reduce((sum, t) => sum + countOf(lower, t), 0);
 		const snippets = [];
