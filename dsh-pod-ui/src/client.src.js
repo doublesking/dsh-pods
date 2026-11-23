@@ -2893,7 +2893,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			if (corpusCache !== null && corpusCache.sessionId === sessionId && Date.now() - corpusCache.at < CORPUS_CACHE_MS) return corpusCache.docs;
 			const now = new Date();
 			const [ledgerEntries, memoryEntries] = await Promise.all([listFolder(files, sessionId, LEDGER_FOLDER), listFolder(files, sessionId, MEMORY_FOLDER)]);
-			const days = pickLedgerDays(ledgerEntries, now, SEARCH_LEDGER_DAYS);
+			const days = ledgerWithinDays(pickLedgerDays(ledgerEntries, now, SEARCH_LEDGER_DAYS), now, SEARCH_LEDGER_DAYS);
 			const memories = pickRecentMemories(memoryEntries, now, Infinity).filter((file) => file.path !== `${MEMORY_FOLDER}/INDEX.md`);
 			const [ledgerDocs, memoryDocs] = await Promise.all([readAll(files, sessionId, days, "ledger", signal), readAll(files, sessionId, memories, "memory", signal)]);
 			if (signal.aborted) throw new DOMException("aborted", "AbortError");
@@ -2925,7 +2925,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			useEffect(() => {
 				if (!open) return void 0;
 				const onKey = (event) => {
-					if (event.key === "Escape") onClose();
+					if (event.key === "Escape" && !event.isComposing) onClose();
 				};
 				document.addEventListener("keydown", onKey, true);
 				return () => document.removeEventListener("keydown", onKey, true);
@@ -2952,7 +2952,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 								"aria-label": "关键词",
 								onChange: (event) => onChange({ query: event.target.value }),
 								onKeyDown: (event) => {
-									if (event.key === "Enter" && hits.length > 0) onPick(hits[0], hits, terms);
+									if (event.key === "Enter" && !event.nativeEvent.isComposing && hits.length > 0) onPick(hits[0], hits, terms);
 								}
 							})),
 						h("div", { className: "cc-find-scopes", role: "radiogroup", "aria-label": "范围" },

@@ -854,6 +854,12 @@ function localDay(date) {
 }
 
 /** 账本目录列表 → 最近 limit 天，新的在前：{ path, label, hint }。 */
+/** 只留 now 往前 days 天内（含今天）的账本日；目录里的日期可能有缺口，按条数截不等于按天数截。 */
+function ledgerWithinDays(days, now, span) {
+	const cutoff = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (span - 1)));
+	return (days ?? []).filter((day) => day.path.slice(LEDGER_FOLDER.length + 1, LEDGER_FOLDER.length + 11) >= cutoff);
+}
+
 function pickLedgerDays(entries, now, limit = 7) {
 	const today = localDay(now);
 	const yesterday = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
@@ -1024,7 +1030,7 @@ function searchDocs(docs, query) {
 	for (const doc of docs ?? []) {
 		if (typeof doc?.text !== "string") continue;
 		const lower = doc.text.toLowerCase();
-		const name = String(doc.label ?? "").toLowerCase();
+		const name = `${doc.label ?? ""}\n${doc.path ?? ""}`.toLowerCase();
 		if (!terms.every((t) => lower.includes(t) || name.includes(t))) continue;
 		const count = terms.reduce((sum, t) => sum + countOf(lower, t), 0);
 		const snippets = [];
@@ -4089,7 +4095,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			if (corpusCache !== null && corpusCache.sessionId === sessionId && Date.now() - corpusCache.at < CORPUS_CACHE_MS) return corpusCache.docs;
 			const now = new Date();
 			const [ledgerEntries, memoryEntries] = await Promise.all([listFolder(files, sessionId, LEDGER_FOLDER), listFolder(files, sessionId, MEMORY_FOLDER)]);
-			const days = pickLedgerDays(ledgerEntries, now, SEARCH_LEDGER_DAYS);
+			const days = ledgerWithinDays(pickLedgerDays(ledgerEntries, now, SEARCH_LEDGER_DAYS), now, SEARCH_LEDGER_DAYS);
 			const memories = pickRecentMemories(memoryEntries, now, Infinity).filter((file) => file.path !== `${MEMORY_FOLDER}/INDEX.md`);
 			const [ledgerDocs, memoryDocs] = await Promise.all([readAll(files, sessionId, days, "ledger", signal), readAll(files, sessionId, memories, "memory", signal)]);
 			if (signal.aborted) throw new DOMException("aborted", "AbortError");
@@ -4121,7 +4127,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			useEffect(() => {
 				if (!open) return void 0;
 				const onKey = (event) => {
-					if (event.key === "Escape") onClose();
+					if (event.key === "Escape" && !event.isComposing) onClose();
 				};
 				document.addEventListener("keydown", onKey, true);
 				return () => document.removeEventListener("keydown", onKey, true);
@@ -4148,7 +4154,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 								"aria-label": "关键词",
 								onChange: (event) => onChange({ query: event.target.value }),
 								onKeyDown: (event) => {
-									if (event.key === "Enter" && hits.length > 0) onPick(hits[0], hits, terms);
+									if (event.key === "Enter" && !event.nativeEvent.isComposing && hits.length > 0) onPick(hits[0], hits, terms);
 								}
 							})),
 						h("div", { className: "cc-find-scopes", role: "radiogroup", "aria-label": "范围" },
