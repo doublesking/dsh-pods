@@ -100,13 +100,34 @@ test('Ops check.sh reports a passing result as OK, and a missing or stale one as
   const f = path.join(dir, 'latest.txt')
   fs.writeFileSync(f, '总体 PASS（FAIL 0 · PASS 22 · SKIP 5）· 127.0.0.1:3083 · 2026-11-23 07:40 CST\nPASS | 1 基座服务 | dsh-personal active\n')
   assert.deepEqual(checkVerify(f), ['OK | 部署自检 | 全部通过（2026-11-23 07:40，PASS 22 · SKIP 5）'])
-  assert.deepEqual(checkVerify(f, 30), [
-    'OK | 部署自检 | 全部通过（2026-11-23 07:40，PASS 22 · SKIP 5）',
-    'WARN | 部署自检 | 上次结果是 30 小时前，定时自检可能停了',
-  ])
+  assert.deepEqual(checkVerify(f, 30), ['WARN | 部署自检 | 上次结果是 30 小时前，定时自检可能停了（那次 0 项 FAIL）'])
   assert.match(checkVerify(path.join(dir, 'missing.txt'))[0], /^WARN \| 部署自检 \| 没有结果/)
   fs.writeFileSync(f, 'garbage\n')
   assert.match(checkVerify(f)[0], /^WARN \| 部署自检 \| 结果文件看不懂/)
+})
+
+test('Ops check.sh does not re-raise FAIL from a stale result', () => {
+  const f = path.join(tmp(), 'latest.txt')
+  fs.writeFileSync(f, '总体 FAIL（FAIL 1 · PASS 20 · SKIP 4）· 127.0.0.1:3083 · 2026-11-22 07:40 CST\nFAIL | 1 基座服务 | dsh-personal inactive\n')
+  assert.deepEqual(checkVerify(f, 27), ['WARN | 部署自检 | 上次结果是 27 小时前，定时自检可能停了（那次 1 项 FAIL）'])
+})
+
+test('--save replaces a planted symlink instead of writing through it', () => {
+  const root = tmp()
+  const dir = path.join(root, 'state')
+  fs.mkdirSync(dir)
+  const victim = path.join(root, 'victim')
+  fs.writeFileSync(victim, 'untouched\n')
+  const fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+  const stamp = (t) => fmt.format(t).replace(/[-:]/g, '').replace(' ', '-')
+  for (let i = 0; i < 20; i++) fs.symlinkSync(victim, path.join(dir, `${stamp(new Date(Date.now() + i * 1000))}.txt`))
+  fs.symlinkSync(victim, path.join(dir, 'latest.txt'))
+  const r = verify(root, ['--save', dir], { UNIT_TESTS: '0' })
+  assert.equal(r.status, 1)
+  assert.equal(fs.readFileSync(victim, 'utf8'), 'untouched\n')
+  assert.ok(!fs.lstatSync(path.join(dir, 'latest.txt')).isSymbolicLink())
+  const written = fs.readdirSync(dir).filter((n) => /^\d{8}-\d{6}\.txt$/.test(n) && !fs.lstatSync(path.join(dir, n)).isSymbolicLink())
+  assert.equal(written.length, 1)
 })
 
 test('Ops check.sh reads the file the real script saves', () => {

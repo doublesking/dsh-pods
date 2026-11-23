@@ -57,7 +57,13 @@ BROWSER_UID="${BROWSER_UID:-1002}"
 if [ -z "${NODE_BIN:-}" ]; then
 	if [ -x /opt/node/bin/node ]; then NODE_BIN=/opt/node/bin/node; else NODE_BIN="$(command -v node || true)"; fi
 fi
+DSH_USER="${DSH_USER:-dsh}"
 IS_ROOT=0; [ "$(id -u)" = 0 ] && IS_ROOT=1
+# dsh 能改的文件（插件、启动器、记忆索引）以 root 跑时也用 dsh 的身份去读：
+# 符号链接指到 dsh 本来读不到的文件就读不到，报告里不会多出 dsh 原本拿不到的信息
+as_dsh() {
+	if [ "$IS_ROOT" = 1 ] && id -u "$DSH_USER" >/dev/null 2>&1; then runuser -u "$DSH_USER" -- "$@"; else "$@"; fi
+}
 
 LINES=()
 add() { LINES+=("$1 | $2 | $3"); }
@@ -96,7 +102,7 @@ check_loopback_port() {
 	else add PASS "$id $name" "$port 只监听在 $(tr '\n' ' ' <<<"$addrs" | sed 's/ $//')"; fi
 }
 
-pkg_version() { sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -n 1; }
+pkg_version() { as_dsh sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -n 1; }
 
 # 1 基座运行状态
 check_base() {
@@ -126,7 +132,7 @@ check_syntax() {
 		"pod-gemini 中转|$DSH_USER_HOME/agy/relay.mjs|"; do
 		IFS='|' read -r name file ver <<<"$entry"
 		if [ ! -f "$file" ]; then add FAIL "2 插件语法" "$name 不存在：$file"; continue; fi
-		if "$NODE_BIN" --check "$file" >/dev/null 2>&1; then
+		if as_dsh "$NODE_BIN" --check "$file" >/dev/null 2>&1; then
 			add PASS "2 插件语法" "$name 通过${ver:+（版本 $(pkg_version "$ver")）}"
 		else
 			add FAIL "2 插件语法" "$name 语法检查失败：$file"
@@ -216,8 +222,8 @@ check_fences() {
 # 8 bwrap MCP 启动器：只做静态检查。真正去读凭据验证隔离会命中 fence_secret，要人工做
 check_mcp() {
 	if [ ! -f "$MCP_RUN" ]; then add FAIL "8 MCP 沙箱" "$MCP_RUN 不存在"; return; fi
-	if ! bash -n "$MCP_RUN" 2>/dev/null; then add FAIL "8 MCP 沙箱" "$MCP_RUN 语法错误"; return; fi
-	if grep -q 'bwrap' "$MCP_RUN" && grep -q -- '--unshare-all' "$MCP_RUN"; then
+	if ! as_dsh bash -n "$MCP_RUN" 2>/dev/null; then add FAIL "8 MCP 沙箱" "$MCP_RUN 语法错误"; return; fi
+	if as_dsh grep -q 'bwrap' "$MCP_RUN" && as_dsh grep -q -- '--unshare-all' "$MCP_RUN"; then
 		add PASS "8 MCP 沙箱" "启动器经 bwrap --unshare-all 启动"
 	else
 		add FAIL "8 MCP 沙箱" "启动器里没有 bwrap --unshare-all"
@@ -228,7 +234,7 @@ check_mcp() {
 check_memory() {
 	local index="$WORK_DIR/memory/INDEX.md" lines bytes
 	if [ -f "$index" ]; then
-		lines="$(wc -l <"$index" | tr -d ' ')"; bytes="$(wc -c <"$index" | tr -d ' ')"
+		lines="$(as_dsh cat -- "$index" 2>/dev/null | wc -l | tr -d ' ')"; bytes="$(as_dsh cat -- "$index" 2>/dev/null | wc -c | tr -d ' ')"
 		if [ "$lines" -le 80 ] && [ "$bytes" -le 4096 ]; then add PASS "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节"
 		else add FAIL "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节（上限 80 行 / 4096 字节）"; fi
 	else
@@ -325,13 +331,14 @@ report() {
 	done
 }
 
-# 先写临时文件再改名，读的一方（Ops 巡检）不会读到半份
+# 先写临时文件再改名：读的一方（Ops 巡检）不会读到半份；改名只替换目录项，不跟随目标上的符号链接
 save_report() {
-	local dir="$1" tmp old
-	mkdir -p "$dir" && tmp="$(mktemp "$dir/.latest.XXXXXX")" || return 1
-	report >"$tmp" && chmod 644 "$tmp" \
-		&& cp -p "$tmp" "$dir/$(TZ=Asia/Shanghai date +%Y%m%d-%H%M%S).txt" \
-		&& mv -f "$tmp" "$dir/latest.txt" || { rm -f "$tmp"; return 1; }
+	local dir="$1" tmp="" copy="" old
+	mkdir -p "$dir" && tmp="$(mktemp "$dir/.latest.XXXXXX")" && copy="$(mktemp "$dir/.copy.XXXXXX")" \
+		|| { rm -f ${tmp:+"$tmp"}; return 1; }
+	report >"$tmp" && chmod 644 "$tmp" && cat "$tmp" >"$copy" && chmod 644 "$copy" \
+		&& mv -f "$copy" "$dir/$(TZ=Asia/Shanghai date +%Y%m%d-%H%M%S).txt" \
+		&& mv -f "$tmp" "$dir/latest.txt" || { rm -f "$tmp" "$copy"; return 1; }
 	ls -1 "$dir" | grep -E '^[0-9]{8}-[0-9]{6}\.txt$' | sort -r | tail -n +$((SAVE_KEEP + 1)) \
 		| while IFS= read -r old; do rm -f "$dir/$old"; done
 }
