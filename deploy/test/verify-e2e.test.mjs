@@ -46,6 +46,7 @@ function run(home, root, args = [], extraEnv = {}) {
       JOURNALD_DROPIN_DIRS: `${path.join(root, 'usr/lib/systemd/journald.conf.d')} ${path.join(root, 'etc/systemd/journald.conf.d')}`,
       JOURNAL_DIR: path.join(root, 'var/log/journal'),
       RUNTIME_JOURNAL_DIR: path.join(root, 'run/log/journal'),
+      MACHINE_ID_FILE: path.join(root, 'etc/machine-id'),
       ...extraEnv,
     },
   })
@@ -198,6 +199,9 @@ test('a journal directory left on disk does not pass while journald still writes
   const { root, home } = makeHome()
   write(path.join(root, 'etc/systemd/journald.conf.d/50-dsh-persistent.conf'), fs.readFileSync(DROPIN, 'utf8'))
   fs.mkdirSync(path.join(root, 'var/log/journal'), { recursive: true })
+  write(path.join(root, 'etc/machine-id'), '0123456789abcdef0123456789abcdef\n')
+  write(path.join(root, 'run/log/journal/fedcba9876543210fedcba9876543210/system.journal'), '')
+  assert.match(line(run(home, root).lines, '1 日志跨重启'), /^PASS /, 'a directory the initrd left under another machine id is ignored')
   write(path.join(root, 'run/log/journal/0123456789abcdef0123456789abcdef/system.journal'), '')
   assert.match(line(run(home, root).lines, '1 日志跨重启'), /^FAIL .*journal 还在写 .*run\/log\/journal（内存），重启就丢；跑 journalctl --flush/)
 })

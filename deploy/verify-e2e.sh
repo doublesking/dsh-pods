@@ -52,6 +52,7 @@ JOURNALD_CONF="${JOURNALD_CONF:-/etc/systemd/journald.conf /run/systemd/journald
 JOURNALD_DROPIN_DIRS="${JOURNALD_DROPIN_DIRS:-/usr/lib/systemd/journald.conf.d /usr/local/lib/systemd/journald.conf.d /run/systemd/journald.conf.d /etc/systemd/journald.conf.d}"
 JOURNAL_DIR="${JOURNAL_DIR:-/var/log/journal}"
 RUNTIME_JOURNAL_DIR="${RUNTIME_JOURNAL_DIR:-/run/log/journal}"
+MACHINE_ID_FILE="${MACHINE_ID_FILE:-/etc/machine-id}"
 if [ -z "${NODE_BIN:-}" ]; then
 	if [ -x /opt/node/bin/node ]; then NODE_BIN=/opt/node/bin/node; else NODE_BIN="$(command -v node || true)"; fi
 fi
@@ -147,8 +148,11 @@ check_journal() {
 		else add FAIL "1 日志跨重启" "$JOURNAL_DIR 不存在（Storage=$storage），journal 只在内存里，重启就丢"; fi
 		return
 	fi
-	# 目录在不代表在写：没 flush 时还在往 /run 的内存盘写；子目录是 2750，非 root 看不到里面的文件，只看子目录在不在
-	if compgen -G "$RUNTIME_JOURNAL_DIR/*/" >/dev/null; then
+	# 目录在不代表在写：没 flush 时还在往 /run/log/journal/<machine-id>/ 写内存。子目录是 2750，非 root 看不到里面，只看它在不在；
+	# 只认本机 machine-id，initrd 里 journald 用随机 id 留下的目录不算
+	local mid=""
+	[ -r "$MACHINE_ID_FILE" ] && mid="$(tr -d '[:space:]' <"$MACHINE_ID_FILE")"
+	if { [ -n "$mid" ] && [ -d "$RUNTIME_JOURNAL_DIR/$mid" ]; } || { [ -z "$mid" ] && compgen -G "$RUNTIME_JOURNAL_DIR/*/" >/dev/null; }; then
 		add FAIL "1 日志跨重启" "journal 还在写 $RUNTIME_JOURNAL_DIR（内存），重启就丢；跑 journalctl --flush"; return
 	fi
 	# 别人的开机记录要 root 才看得全
