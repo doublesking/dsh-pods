@@ -43,7 +43,7 @@
   - `INFO | Gemini 额度 | 通用池 周 N% · 5h N%`（`Gemini Models` 池的 Weekly / Five Hour）
   - `INFO | Claude 额度 | 周 N% · 5h N%`（`Claude and GPT models` 池的 Weekly / Five Hour）
 
-  某个池的那一行取不到，只对该池报 WARN，其余照常，不影响整体结论。**Argon 始终单独一行**：通用池 100% 不代表 Argon 有额度，反过来也一样。
+  某个池的那一行取不到，只对该池报 WARN，其余照常，不影响整体结论（`check.sh` 的总体那行不数额度的 WARN）。**Argon 始终单独一行**：通用池 100% 不代表 Argon 有额度，反过来也一样。
 - **更新与漏洞**（`check.sh` 会顺带跑 `bin/scan.py`，也可以单独跑）：
   - 系统软件包：待装的安全公告（ELSA，按 Critical / Important / Moderate / Low 分级）、关键服务（sshd、openssl、glibc、systemd、sudo、docker、tailscale、firewalld、fail2ban 等）有没有新版、新内核或核心库装了但**还没重启生效**。数据来自 root 定时刷新的软件包缓存，不联网、不下载、不安装。
   - npm 依赖漏洞：dsh 和插件实际装着的 npm 包，交给 OSV.dev 查已知漏洞。
@@ -122,7 +122,7 @@ root 跑着一个执行器（`pod-ops`）。你在本目录 `requests/` 放一�
 | 动作 | 规则 |
 |---|---|
 | 跑 `bin/check.sh`、`bin/scan.py`、读系统状态（`systemctl is-active`、`/usr/sbin/ss -tln`、`df`、`free`、`du`、`rpm -q`） | 直接做 |
-| 查 Gemini 额度：`/home/dsh/.local/bin/agy -p "/usage" --log-file /tmp/agy-usage.log 2>/dev/null` | 直接做。三个坑：`agy` 不在 PATH，要用全路径；必须带 `--log-file`，否则 `~/.gemini` 只读会往 stderr 刷 ERROR（别改成 `2>&1`，会把成功当失败）；`~/agy/run.sh` 会忽略参数进 ACP，不能用来查额度。输出是 5 行制表符表格：「Gemini Models」「Claude and GPT models」是通用池，「Gemini 4 Argon」单独一行——**Argon 要单独看，通用池 100% 不代表 Argon 有额度**，反过来也一样。账号是 Doubles 的 Antigravity 邮箱（不写进仓库），与中转同一套 OAuth |
+| 查 Gemini 额度：`/home/dsh/.local/bin/agy -p "/usage" --log-file /tmp/agy-usage.log 2>/dev/null` | 直接做。三个坑：`agy` 不在 PATH，要用全路径；必须带 `--log-file`，否则 `~/.gemini` 只读会往 stderr 刷 ERROR（别改成 `2>&1`，会把成功当失败）；`~/agy/run.sh` 会忽略参数进 ACP，不能用来查额度。输出是 5 行制表符表格：「Gemini Models」「Claude and GPT models」是通用池，「Gemini 4 Argon」单独一行——**Argon 要单独看，通用池 100% 不代表 Argon 有额度**，反过来也一样。账号是 Doubles 的 Antigravity 邮箱（不写进仓库），与中转同一套 OAuth。Ops 沙箱里 `~/.local/bin` 只读，可以直接跑；在沙箱外（或开了「完全访问」）别直接跑：`agy` 会自我更新、改写 `~/.local/bin/agy`，命中 `fence_tamper`。要查就跑 `bin/check.sh`，它会先把那个目录挂成只读 |
 | 读日志 | 用执行器的 `failed-units-logs`、`aide-report`、`service-status`，直接做 |
 | 白名单里的修复动作 | 先问 Doubles，同意后放请求（见「用 root 做事」） |
 | 改 `watchlist.md` | 先给 Doubles 看，同意后改 |
