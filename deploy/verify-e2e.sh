@@ -1,26 +1,34 @@
 #!/usr/bin/env bash
 # DSH Pods 复现部署只读自检：把部署指南 §6.2 的验收清单能脚本化的部分逐项跑一遍。
-# 只读：不重启、不改配置、不写文件、不发问答（不耗 token），也不打开任何被 auditd 监视读取的凭据文件（只 stat）。
-# 用法：deploy/verify-e2e.sh [--trial] [--help]
+# 只读：不重启、不改配置、不写文件（--save 的目录除外）、不发问答（不耗 token），也不打开任何被 auditd 监视读取的凭据文件（只 stat）。
+# 用法：deploy/verify-e2e.sh [--trial] [--save DIR] [--help]
 #   以 dsh 身份运行时，需要 root 的项（nft、auditctl、sudo -l、/etc/dsh-personal.env）记为 SKIP；
 #   需要这些项时由管理员用 `sudo bash deploy/verify-e2e.sh` 运行（命令同样只读）。
 #   --trial：检查试验实例（127.0.0.1:3084、~/.dsh-staging、~/work-staging、profile personal-staging，没有 systemd 单元）。
+#   --save DIR：结果同时写进 DIR/latest.txt 和 DIR/YYYYMMDD-HHMMSS.txt（0644，只留最近 30 份）；这是唯一会写的地方。
+#   定时运行（deploy/systemd/pod-verify.timer）就用它，Ops 巡检读 latest.txt。UNIT_TESTS=0 时不跑第 3 项单元测试。
 # 路径和端口都可以用同名环境变量覆盖，见下方「配置」。
 # 输出：第一行总体结论，之后一项一行「级别 | 序号 项目 | 结果」，级别 FAIL > PASS > SKIP。
-# 退出码：0 没有 FAIL；1 有 FAIL；2 参数错误。
+# 退出码：0 没有 FAIL；1 有 FAIL；2 参数错误或 --save 写不进去。
 set -u
 export LC_ALL=C
 
-usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
 
 TRIAL=0
-for arg in "$@"; do
-	case "$arg" in
+SAVE_DIR=""
+while [ $# -gt 0 ]; do
+	case "$1" in
 		--trial) TRIAL=1 ;;
+		--save)
+			[ $# -ge 2 ] && [ -n "$2" ] || { echo "--save 后面要跟目录（见 --help）" >&2; exit 2; }
+			SAVE_DIR="$2"; shift ;;
 		-h|--help) usage; exit 0 ;;
-		*) echo "未知参数：$arg（见 --help）" >&2; exit 2 ;;
+		*) echo "未知参数：$1（见 --help）" >&2; exit 2 ;;
 	esac
+	shift
 done
+SAVE_KEEP=30
 
 # 配置
 DSH_USER_HOME="${DSH_USER_HOME:-/home/dsh}"
@@ -128,6 +136,7 @@ check_syntax() {
 
 # 3 单元测试：在本仓库检出里跑（部署副本不一定带测试）；测试只写系统临时目录
 check_unit_tests() {
+	if [ "${UNIT_TESTS:-1}" = 0 ]; then add SKIP "3 单元测试" "这次不跑（UNIT_TESTS=0）"; return; fi
 	if [ -z "$NODE_BIN" ]; then add FAIL "3 单元测试" "找不到 node"; return; fi
 	local entry name dir glob files out
 	for entry in "dsh-pod-ui|dsh-pod-ui|tests" "pod-muse-nudge|pod-muse-nudge|test" "pod-gemini|pod-gemini|test"; do
@@ -308,8 +317,28 @@ for l in "${LINES[@]}"; do
 done
 if [ "$fails" -gt 0 ]; then overall=FAIL; else overall=PASS; fi
 target="127.0.0.1:$VERIFY_PORT"; [ "$TRIAL" = 1 ] && target="$target（试验实例）"
-echo "总体 $overall（FAIL $fails · PASS $passes · SKIP $skips）· $target · $(TZ=Asia/Shanghai date '+%F %H:%M') CST"
-for level in FAIL PASS SKIP; do
-	for l in "${LINES[@]}"; do [[ "$l" == "$level "* ]] && echo "$l"; done
-done
+report() {
+	echo "总体 $overall（FAIL $fails · PASS $passes · SKIP $skips）· $target · $(TZ=Asia/Shanghai date '+%F %H:%M') CST"
+	local level l
+	for level in FAIL PASS SKIP; do
+		for l in "${LINES[@]}"; do [[ "$l" == "$level "* ]] && echo "$l"; done
+	done
+}
+
+# 先写临时文件再改名，读的一方（Ops 巡检）不会读到半份
+save_report() {
+	local dir="$1" tmp old
+	mkdir -p "$dir" && tmp="$(mktemp "$dir/.latest.XXXXXX")" || return 1
+	report >"$tmp" && chmod 644 "$tmp" \
+		&& cp -p "$tmp" "$dir/$(TZ=Asia/Shanghai date +%Y%m%d-%H%M%S).txt" \
+		&& mv -f "$tmp" "$dir/latest.txt" || { rm -f "$tmp"; return 1; }
+	ls -1 "$dir" | grep -E '^[0-9]{8}-[0-9]{6}\.txt$' | sort -r | tail -n +$((SAVE_KEEP + 1)) \
+		| while IFS= read -r old; do rm -f "$dir/$old"; done
+}
+
+report
+if [ -n "$SAVE_DIR" ] && ! save_report "$SAVE_DIR"; then
+	echo "结果没能写进 $SAVE_DIR" >&2
+	exit 2
+fi
 [ "$fails" -eq 0 ]

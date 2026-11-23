@@ -376,7 +376,7 @@ curl -sf -X POST http://127.0.0.1:3083/api/session/modelCatalog \
 
 ### 6.2 复现部署 10 项逐项验收清单
 
-> 第 1–3、6–10 项可以用 [`deploy/verify-e2e.sh`](../deploy/verify-e2e.sh) 一次跑完（只读，不重启、不改配置、不耗 token）。以 `dsh` 运行时，需要 root 的检查（`nft`、`auditctl`、`sudo -l`）记为 `SKIP`，需要时由管理员 `sudo bash deploy/verify-e2e.sh`；第 4、5 项和第 8 项的读凭据实测仍需人工（实测会命中 `fence_secret` 审计）。
+> 第 1–3、6–10 项可以用 [`deploy/verify-e2e.sh`](../deploy/verify-e2e.sh) 一次跑完（只读，不重启、不改配置、不耗 token）。以 `dsh` 运行时，需要 root 的检查（`nft`、`auditctl`、`sudo -l`）记为 `SKIP`，需要时由管理员 `sudo bash deploy/verify-e2e.sh`；第 4、5 项和第 8 项的读凭据实测仍需人工（实测会命中 `fence_secret` 审计）。装上 [`pod-verify.timer`](../deploy/systemd/pod-verify.timer) 后，开机 10 分钟后和每天 07:40 会以 root 自动跑一次（不跑第 3 项），结果在 `/var/lib/pod-verify/latest.txt`，Ops 每日巡检读到 FAIL 就发邮件。
 
 | 序号 | 检查项 | 验证命令或测试方法 | 预期结果 |
 | --- | --- | --- | --- |
