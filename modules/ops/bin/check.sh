@@ -29,6 +29,8 @@ EXPECTED_PORTS=(
 	"127.0.0.1:8080|xray|WARN"
 	"127.0.0.1:8443|xray|WARN"
 	"0.0.0.0:22|sshd|FAIL"
+	"127.0.0.1:3000|Pod 浏览器看屏|WARN"
+	"127.0.0.1:9224|Pod 浏览器 CDP|WARN"
 )
 # 只看是否 active 的服务（邻居只看状态，不碰）
 SERVICES=(dsh-personal lucky komari xray tailscaled docker sshd firewalld fail2ban)
@@ -107,7 +109,9 @@ check_ports() {
 		add "$worst" "端口" "没在听：${missing[*]}"
 	fi
 	# 预期之外的监听（44321 未查明、tailscale 自己的临时端口除外）
-	known="$( { printf '%s\n' "${EXPECTED_PORTS[@]}" | cut -d'|' -f1; printf '%s\n' "127.0.0.1:44321" "::1:44321"; } \
+	# *:111 rpcbind：2026-11-09 Doubles 确认由防火墙拦住、未对公网开放，故不再算「预期外」；
+	# 注意安全控制点在防火墙侧，防火墙规则一变就要重新评估这一条。
+	known="$( { printf '%s\n' "${EXPECTED_PORTS[@]}" | cut -d'|' -f1; printf '%s\n' "127.0.0.1:44321" "::1:44321" "*:111"; } \
 		| while IFS= read -r raw; do [ -n "$raw" ] && norm_addr "$raw"; done | sort -u)"
 	extra="$(grep -vxF -f <(printf '%s\n' "$known") <<<"$listening" \
 		| grep -vE '^(100\.100\.1\.6:|fd7a:115c:a1e0:)' | tr '\n' ' ')"
@@ -201,6 +205,35 @@ check_sizes() {
 	else add INFO "占用" "${summary% · }"; fi
 }
 
+# 从 /usage 输出里取某个池某一档的百分比：$1=输出 $2=池名 $3=档位关键字（Weekly / Five Hour）。
+# 输出是制表符表格：池名、档位名、百分比、重置时间。取不到就输出空。
+quota_pct() {
+	printf '%s\n' "$1" | awk -F'\t' -v p="$2" -v k="$3" '$1==p && index($2,k){gsub(/%/,"",$3); print $3; exit}'
+}
+
+# AI 额度（Antigravity）：三个池各报一行 —— Argon、通用 Gemini 池、Claude/GPT 池。
+# Argon 单独一行：通用池 100% 不代表 Argon 有额度，反过来也一样。
+# agy 不在 PATH（在 ~/.local/bin）；必须带 --log-file，否则 ~/.gemini 只读会往 stderr 刷 ERROR，
+# 用 2>&1 会把成功当失败；~/agy/run.sh 会忽略参数进 ACP，不能用来查额度。失败只报 WARN，不影响整体结论。
+check_ai_quota() {
+	local agy=/home/dsh/.local/bin/agy out argon gw gh cw ch
+	[ -x "$agy" ] || { add WARN "Gemini 额度" "找不到 $agy"; return; }
+	out="$(timeout 60 "$agy" -p "/usage" --log-file /tmp/agy-usage.log 2>/dev/null)"
+	[ -n "${out//[[:space:]]/}" ] || { add WARN "Gemini 额度" "取不到 /usage 输出"; return; }
+	argon="$(quota_pct "$out" "Gemini 4 Argon" "Weekly")"
+	gw="$(quota_pct "$out" "Gemini Models" "Weekly")"
+	gh="$(quota_pct "$out" "Gemini Models" "Five Hour")"
+	cw="$(quota_pct "$out" "Claude and GPT models" "Weekly")"
+	ch="$(quota_pct "$out" "Claude and GPT models" "Five Hour")"
+
+	if [ -n "$argon" ]; then add INFO "Gemini 额度" "Argon 剩 ${argon}%"
+	else add WARN "Gemini 额度" "取不到 Gemini 4 Argon 那一行"; fi
+	if [ -n "$gw" ] && [ -n "$gh" ]; then add INFO "Gemini 额度" "通用池 周 ${gw}% · 5h ${gh}%"
+	else add WARN "Gemini 额度" "通用池缺行（Gemini Models 的 Weekly / Five Hour）"; fi
+	if [ -n "$cw" ] && [ -n "$ch" ]; then add INFO "Claude 额度" "周 ${cw}% · 5h ${ch}%"
+	else add WARN "Claude 额度" "Claude/GPT 池缺行（Weekly / Five Hour）"; fi
+}
+
 # 部署自检：root 定时跑 verify-e2e.sh（pod-verify.timer，开机 10 分钟后、每天 07:40）留下的最新结果，这里只读
 VERIFY_RESULT="${VERIFY_RESULT:-/var/lib/pod-verify/latest.txt}"
 VERIFY_DUE_MIN=$((7 * 60 + 40))
@@ -269,6 +302,7 @@ check_cert
 check_entry
 check_outbound
 check_sizes
+check_ai_quota
 check_watchlist
 check_verify
 collect_scan
