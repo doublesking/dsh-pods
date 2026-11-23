@@ -234,8 +234,9 @@ check_mcp() {
 check_memory() {
 	local index="$WORK_DIR/memory/INDEX.md" lines bytes
 	if [ -f "$index" ]; then
-		lines="$(as_dsh cat -- "$index" 2>/dev/null | wc -l | tr -d ' ')"; bytes="$(as_dsh cat -- "$index" 2>/dev/null | wc -c | tr -d ' ')"
-		if [ "$lines" -le 80 ] && [ "$bytes" -le 4096 ]; then add PASS "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节"
+		if ! read -r lines bytes _ < <(as_dsh wc -l -c -- "$index" 2>/dev/null) || [ -z "$bytes" ]; then
+			add FAIL "9 记忆索引" "INDEX.md 存在但 $DSH_USER 读不到"
+		elif [ "$lines" -le 80 ] && [ "$bytes" -le 4096 ]; then add PASS "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节"
 		else add FAIL "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节（上限 80 行 / 4096 字节）"; fi
 	else
 		add FAIL "9 记忆索引" "$index 不存在"
