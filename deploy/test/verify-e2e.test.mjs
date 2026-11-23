@@ -30,7 +30,7 @@ function makeHome({ indexLines = 10, mcp = 'exec bwrap --unshare-all -- node cli
   return { root, home }
 }
 
-function run(home, root, args = []) {
+function run(home, root, args = [], extraEnv = {}) {
   const r = spawnSync('bash', [SCRIPT, ...args], {
     encoding: 'utf8',
     env: {
@@ -42,6 +42,10 @@ function run(home, root, args = []) {
       ENV_FILE: path.join(root, 'missing.env'),
       REPO_DIR: path.join(root, 'no-repo'),
       NODE_BIN: process.execPath,
+      JOURNALD_CONF: path.join(root, 'etc/systemd/journald.conf'),
+      JOURNALD_DROPIN_DIRS: `${path.join(root, 'usr/lib/systemd/journald.conf.d')} ${path.join(root, 'etc/systemd/journald.conf.d')}`,
+      JOURNAL_DIR: path.join(root, 'var/log/journal'),
+      ...extraEnv,
     },
   })
   return { ...r, lines: r.stdout.trim().split('\n') }
@@ -155,4 +159,36 @@ test('recognizes both per-network reject lines and a rejected address set', () =
   const all = withSet('10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16')
   assert.deepEqual(fenceMissing(all.replace('counter packets 0 bytes 0 reject', 'limit rate 10/minute reject')), ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'])
   assert.deepEqual(fenceMissing(all.replace('reject', 'accept')), ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'])
+})
+
+const DROPIN = path.join(path.dirname(SCRIPT), 'journald/50-dsh-persistent.conf')
+
+test('flags a journal that only lives in memory', () => {
+  const { root, home } = makeHome()
+  assert.match(line(run(home, root).lines, '1 日志跨重启'), /^FAIL .*var\/log\/journal 不存在（Storage=auto），journal 只在内存里/)
+  write(path.join(root, 'etc/systemd/journald.conf'), '[Journal]\nStorage=volatile\n')
+  fs.mkdirSync(path.join(root, 'var/log/journal'), { recursive: true })
+  assert.match(line(run(home, root).lines, '1 日志跨重启'), /^FAIL .*Storage=volatile，重启前的日志会丢/)
+})
+
+test('the repo drop-in makes the journal persistent once journald has created its directory', () => {
+  const { root, home } = makeHome()
+  write(path.join(root, 'etc/systemd/journald.conf'), '[Journal]\n#Storage=auto\nStorage=volatile\n')
+  fs.mkdirSync(path.join(root, 'etc/systemd/journald.conf.d'), { recursive: true })
+  fs.copyFileSync(DROPIN, path.join(root, 'etc/systemd/journald.conf.d/50-dsh-persistent.conf'))
+  assert.match(line(run(home, root).lines, '1 日志跨重启'), /^FAIL .*已配 Storage=persistent，但 .* 还没建（systemd-journald 还没重启）/)
+  fs.mkdirSync(path.join(root, 'var/log/journal'), { recursive: true })
+  assert.match(line(run(home, root).lines, '1 日志跨重启'), /^PASS .*Storage=persistent，写入 .*var\/log\/journal/)
+})
+
+test('reads journald drop-ins in file-name order, the higher-priority directory winning a shared name', () => {
+  const { root, home } = makeHome()
+  fs.mkdirSync(path.join(root, 'var/log/journal'), { recursive: true })
+  const lib = path.join(root, 'usr/lib/systemd/journald.conf.d')
+  const etc = path.join(root, 'etc/systemd/journald.conf.d')
+  write(path.join(lib, '50-dsh-persistent.conf'), '[Journal]\nStorage=volatile\n')
+  write(path.join(etc, '50-dsh-persistent.conf'), fs.readFileSync(DROPIN, 'utf8'))
+  assert.match(line(run(home, root).lines, '1 日志跨重启'), /^PASS .*Storage=persistent/)
+  write(path.join(lib, '90-vendor.conf'), '[Journal]\nStorage = volatile\n')
+  assert.match(line(run(home, root).lines, '1 日志跨重启'), /^FAIL .*Storage=volatile/)
 })

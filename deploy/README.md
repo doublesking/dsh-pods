@@ -11,6 +11,7 @@
 | `dsh/cordis.patch.yml.example` | `/home/dsh/.dsh/profiles/personal/cordis.patch.yml` | Cordis 插件与并发配置补丁（权限须设 `0600`） |
 | `systemd/dsh-personal.env.example` | `/etc/dsh-personal.env` | API Key 与公网域名环境变量（权限 `0600 root:root`） |
 | `systemd/dsh-personal.service` | `/etc/systemd/system/dsh-personal.service` | DSH 基座主服务单元 |
+| `journald/50-dsh-persistent.conf` | `/etc/systemd/journald.conf.d/50-dsh-persistent.conf` | systemd journal 跨重启保留（上限 1G、留 2G、最多 3 个月），装后 `systemctl restart systemd-journald` |
 | `browser/compose.yml` | `/srv/pod-browser/compose.yml` | 隔离 Chromium + socat CDP 边车容器编排 |
 | `browser/pod-browser-fence.nft` | `/etc/nftables/pod-browser-fence.nft` | 浏览器出站网络围栏（阻断宿主机与内网） |
 | `browser/pod-browser-fence.service` | `/etc/systemd/system/pod-browser-fence.service` | 出站围栏开机自启单元 |

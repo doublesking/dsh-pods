@@ -46,6 +46,10 @@ REPO_DIR="${REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 REPO_DIR="$(cd "$REPO_DIR" 2>/dev/null && pwd || echo "$REPO_DIR")"
 MODULES="${MODULES:-inbox todo ops surf radar}"
 BROWSER_UID="${BROWSER_UID:-1002}"
+JOURNALD_CONF="${JOURNALD_CONF:-/etc/systemd/journald.conf}"
+# drop-in 目录按优先级从低到高
+JOURNALD_DROPIN_DIRS="${JOURNALD_DROPIN_DIRS:-/usr/lib/systemd/journald.conf.d /usr/local/lib/systemd/journald.conf.d /run/systemd/journald.conf.d /etc/systemd/journald.conf.d}"
+JOURNAL_DIR="${JOURNAL_DIR:-/var/log/journal}"
 if [ -z "${NODE_BIN:-}" ]; then
 	if [ -x /opt/node/bin/node ]; then NODE_BIN=/opt/node/bin/node; else NODE_BIN="$(command -v node || true)"; fi
 fi
@@ -107,6 +111,45 @@ check_base() {
 		200|302|401) add PASS "1 基座 HTTP" "GET / 返回 $code" ;;
 		*) add FAIL "1 基座 HTTP" "GET / 返回 ${code:-000}" ;;
 	esac
+}
+
+# journald 生效的 Storage：主文件之后按文件名顺序读 drop-in，同名只认优先级最高的目录，最后一条 Storage= 生效
+journald_storage() {
+	local dirs=() i f picked="" storage=auto v
+	read -r -a dirs <<<"$JOURNALD_DROPIN_DIRS"
+	for ((i = ${#dirs[@]} - 1; i >= 0; i--)); do
+		for f in "${dirs[i]}"/*.conf; do
+			[ -f "$f" ] || continue
+			grep -qxF "${f##*/}" <<<"$(cut -f1 <<<"$picked")" && continue
+			picked+="${f##*/}"$'\t'"$f"$'\n'
+		done
+	done
+	while IFS=$'\t' read -r _ f; do
+		[ -n "$f" ] || continue
+		v="$(sed -n 's/^[[:space:]]*Storage[[:space:]]*=[[:space:]]*\([A-Za-z]*\).*/\1/p' "$f" | tail -n 1)"
+		[ -n "$v" ] && storage="$v"
+	done < <({ [ -f "$JOURNALD_CONF" ] && printf '0\t%s\n' "$JOURNALD_CONF"; printf '%s' "$picked" | sort -t$'\t' -k1,1; })
+	echo "$storage"
+}
+
+# 1 日志跨重启保留：journal 只在内存里时，重启前的记录全丢，事后查不了为什么重启
+check_journal() {
+	local storage boots=""
+	storage="$(journald_storage)"
+	case "$storage" in
+		volatile|none) add FAIL "1 日志跨重启" "journald Storage=$storage，重启前的日志会丢"; return ;;
+	esac
+	if [ ! -d "$JOURNAL_DIR" ]; then
+		if [ "$storage" = persistent ]; then add FAIL "1 日志跨重启" "已配 Storage=persistent，但 $JOURNAL_DIR 还没建（systemd-journald 还没重启）"
+		else add FAIL "1 日志跨重启" "$JOURNAL_DIR 不存在（Storage=$storage），journal 只在内存里，重启就丢"; fi
+		return
+	fi
+	# 别人的开机记录要 root 才看得全
+	if [ "$IS_ROOT" = 1 ] && command -v journalctl >/dev/null 2>&1; then
+		boots="$(journalctl --list-boots --no-pager 2>/dev/null | grep -cE '[0-9a-f]{32}')"
+		[ "$boots" = 0 ] && boots=""
+	fi
+	add PASS "1 日志跨重启" "Storage=$storage，写入 $JOURNAL_DIR${boots:+，保留了 $boots 次开机}"
 }
 
 # 2 已部署插件语法与版本
@@ -293,6 +336,7 @@ check_manual() {
 }
 
 check_base
+check_journal
 check_syntax
 check_unit_tests
 check_browser
