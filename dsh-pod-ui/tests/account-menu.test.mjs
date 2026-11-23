@@ -10,7 +10,11 @@ import {
 	parseGateStatus,
 	pickLedgerDays,
 	pickRecentMemories,
+	highlightParts,
 	readerNav,
+	searchDocs,
+	searchSummary,
+	searchTerms,
 	skinOfChoice,
 	themeMenuItems
 } from "../src/account-menu.js";
@@ -36,7 +40,7 @@ test("parseGateStatus: plugin status with and without a name", () => {
 
 test("accountMenuItems: password disabled and no sign out without the plugin", () => {
 	const items = accountMenuItems({ dark: false, gate: { installed: false, authenticated: false, name: null } });
-	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "settings", "sep", "password"]);
+	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "search", "settings", "sep", "password"]);
 	const password = items.find((item) => item.id === "password");
 	assert.equal(password.disabled, true);
 	assert.equal(password.hint, "需要先启用登录插件");
@@ -50,7 +54,7 @@ test("accountMenuItems: while checking, password is disabled with a checking hin
 
 test("accountMenuItems: signed in through the plugin enables password and adds sign out", () => {
 	const items = accountMenuItems({ dark: true, gate: { installed: true, authenticated: true, name: "doubles" } });
-	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "settings", "sep", "password", "logout"]);
+	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "search", "settings", "sep", "password", "logout"]);
 	assert.equal(items.find((item) => item.id === "password").disabled, false);
 });
 
@@ -65,6 +69,10 @@ test("accountMenuItems: theme names the current skin; ledger and memory open rea
 		assert.equal(item.keepOpen, true);
 	}
 	assert.ok(items.every((item) => item === "sep" || item.head === undefined), "no header block in the menu");
+	const search = items.find((item) => item.id === "search");
+	assert.equal(search.label, "搜索账本和记忆");
+	assert.equal(search.submenu, undefined);
+	assert.equal(search.keepOpen, undefined);
 });
 
 test("themeMenuItems: only Glow and 经典, exactly one checked", () => {
@@ -121,7 +129,9 @@ test("pickRecentMemories: index first, then newest by mtime, markdown only", () 
 
 test("fileMenuItems: list entries open read-only; placeholders are disabled", () => {
 	const ok = fileMenuItems("ledger", { status: "ok", files: [{ path: ".agent-log/2026-11-19.md", label: "11月19日", hint: "今天" }] });
-	assert.deepEqual(ids(ok), ["back", "sep", "open:.agent-log/2026-11-19.md"]);
+	assert.deepEqual(ids(ok), ["back", "search", "sep", "open:.agent-log/2026-11-19.md"]);
+	assert.equal(ok[1].hint, "最近 90 天");
+	assert.equal(fileMenuItems("memory", null)[1].hint, "全部记忆");
 	const cases = [
 		[{ status: "loading", files: [] }, "正在读取…"],
 		[null, "正在读取…"],
@@ -167,4 +177,65 @@ test("readerNav: ledger steps by day, memory by list order, ends are null", () =
 	assert.deepEqual([mem.prev, mem.next.path, mem.position, mem.prevLabel], [null, "d18", 1, "上一篇"]);
 	assert.deepEqual(readerNav("memory", days, "missing"), { position: 0, total: 3, prev: null, next: null, prevLabel: "", nextLabel: "" });
 	assert.equal(readerNav("memory", undefined, "x").total, 0);
+});
+
+test("searchTerms: whitespace split, lowercased, unique", () => {
+	assert.deepEqual(searchTerms("  NAS  备份 nas "), ["nas", "备份"]);
+	assert.deepEqual(searchTerms(""), []);
+	assert.deepEqual(searchTerms(undefined), []);
+});
+
+const docs = [
+	{ kind: "ledger", path: ".agent-log/2026-11-20.md", label: "11月20日", hint: "昨天", text: "# 2026-11-20 账本\n## 上午\n- 09:10 | 派给 nas 查备份 | `task-1`\n  - NAS 备份 3 个失败\n- 10:00 | Doubles 拍板 | `x`" },
+	{ kind: "ledger", path: ".agent-log/2026-11-19.md", label: "11月19日", hint: "周三", text: "# 2026-11-19 账本\n- 08:00 | 巡检 | `ops`" },
+	{ kind: "memory", path: "memory/decision-nas.md", label: "decision-nas", hint: "今天更新", text: "# NAS 决定\n来源：用户\n只接 Trans 目录" }
+];
+
+test("searchDocs: all terms must match (body or name), order kept, snippets strip markdown", () => {
+	assert.deepEqual(searchDocs(docs, "").length, 0);
+	const nas = searchDocs(docs, "nas");
+	assert.deepEqual(nas.map((hit) => hit.path), [".agent-log/2026-11-20.md", "memory/decision-nas.md"]);
+	assert.equal(nas[0].count, 2);
+	assert.deepEqual(nas[0].snippets, ["09:10 | 派给 nas 查备份 | task-1", "NAS 备份 3 个失败"]);
+	assert.equal(nas[0].kind, "ledger");
+	assert.equal(nas[0].hint, "昨天");
+	assert.deepEqual(searchDocs(docs, "nas 备份").map((hit) => hit.path), [".agent-log/2026-11-20.md"]);
+	assert.deepEqual(searchDocs(docs, "decision trans").map((hit) => hit.path), ["memory/decision-nas.md"], "file name counts as a match");
+	assert.deepEqual(searchDocs(docs, "不存在的词"), []);
+	assert.deepEqual(searchDocs([{ kind: "memory", path: "x", label: "x", text: null }], "x"), []);
+});
+
+test("searchDocs: at most 3 snippets; long lines are cut around the first match", () => {
+	const text = ["a key", "b key", "c key", "d key"].join("\n");
+	assert.equal(searchDocs([{ kind: "memory", path: "m", label: "m", text }], "key")[0].snippets.length, 3);
+	const long = `${"前".repeat(120)}关键词${"后".repeat(120)}`;
+	const [snippet] = searchDocs([{ kind: "memory", path: "m", label: "m", text: long }], "关键词")[0].snippets;
+	assert.ok(snippet.startsWith("…") && snippet.endsWith("…"));
+	assert.ok(snippet.includes("关键词"));
+	assert.ok([...snippet].length <= 92);
+});
+
+test("highlightParts: case-insensitive marks, longest term first", () => {
+	assert.deepEqual(highlightParts("NAS 备份 nas", ["nas"]), [
+		{ text: "NAS", hit: true }, { text: " 备份 ", hit: false }, { text: "nas", hit: true }
+	]);
+	assert.deepEqual(highlightParts("backup", ["back", "backup"]), [{ text: "backup", hit: true }]);
+	assert.deepEqual(highlightParts("plain", []), [{ text: "plain", hit: false }]);
+	assert.deepEqual(highlightParts("", ["x"]), []);
+});
+
+test("searchSummary: status, hint, and hit counts", () => {
+	assert.equal(searchSummary({ status: "loading", scope: "ledger", query: "" }), "正在读取最近 90 天账本…");
+	assert.equal(searchSummary({ status: "ok", scope: "memory", query: " " }), "在全部记忆里搜索，多个词用空格隔开");
+	assert.equal(searchSummary({ status: "ok", scope: "all", query: "x", hits: [] }), "没有找到");
+	assert.equal(searchSummary({ status: "ok", scope: "all", query: "nas", hits: searchDocs(docs, "nas") }), "账本 1 天 · 记忆 1 条");
+	assert.equal(searchSummary({ status: "error" }), "读取失败，稍后再试");
+	assert.equal(searchSummary({ status: "no-router" }), "主会话还没加载");
+});
+
+test("readerNav: search results step through hits in list order", () => {
+	const nav = readerNav("search", [{ path: "a" }, { path: "b" }], "a");
+	assert.equal(nav.next.path, "b");
+	assert.equal(nav.prev, null);
+	assert.equal(nav.nextLabel, "下一条结果");
 });
