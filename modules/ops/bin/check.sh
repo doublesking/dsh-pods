@@ -7,7 +7,8 @@
 set -u
 export LC_ALL=C
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-DOMAIN="ds.uraid.eu.org"
+# 公网域名不进仓库：先看环境变量 OPS_DOMAIN，没有就读本目录的 domain 文件（一行，git 忽略）
+DOMAIN="${OPS_DOMAIN:-$(head -n1 "$HERE/domain" 2>/dev/null | tr -d '[:space:]')}"
 NET_TIMEOUT=6
 
 # 阈值
@@ -150,6 +151,7 @@ check_disk_mem() {
 
 check_cert() {
 	local end end_s now_s days
+	[ -n "$DOMAIN" ] || { add WARN "证书" "没配公网域名（$HERE/domain），没查"; return; }
 	end="$(echo | timeout 8 openssl s_client -connect "$DOMAIN:443" -servername "$DOMAIN" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
 	if [ -z "$end" ]; then add FAIL "证书" "拿不到 $DOMAIN 的证书"; return; fi
 	end_s="$(date -d "$end" +%s)"; now_s="$(date +%s)"; days=$(( (end_s - now_s) / 86400 ))
@@ -162,6 +164,7 @@ http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time "$2" "$1" 2>/dev
 
 check_entry() {
 	local hdr root events
+	[ -n "$DOMAIN" ] || { add WARN "公网入口" "没配公网域名（$HERE/domain），没查"; return; }
 	hdr="$(curl -s -o /dev/null -D - --max-time "$NET_TIMEOUT" "https://$DOMAIN/" 2>/dev/null | tr -d '\r')"
 	root="$(awk 'NR==1{print $2}' <<<"$hdr")"
 	case "$root" in
