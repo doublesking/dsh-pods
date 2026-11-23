@@ -147,8 +147,8 @@ check_journal() {
 		else add FAIL "1 日志跨重启" "$JOURNAL_DIR 不存在（Storage=$storage），journal 只在内存里，重启就丢"; fi
 		return
 	fi
-	# 目录在不代表在写：journald 没 flush 时还在往 /run 的内存盘写
-	if compgen -G "$RUNTIME_JOURNAL_DIR/*/system.journal" >/dev/null; then
+	# 目录在不代表在写：没 flush 时还在往 /run 的内存盘写；子目录是 2750，非 root 看不到里面的文件，只看子目录在不在
+	if compgen -G "$RUNTIME_JOURNAL_DIR/*/" >/dev/null; then
 		add FAIL "1 日志跨重启" "journal 还在写 $RUNTIME_JOURNAL_DIR（内存），重启就丢；跑 journalctl --flush"; return
 	fi
 	# 别人的开机记录要 root 才看得全
