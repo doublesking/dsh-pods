@@ -46,10 +46,12 @@ REPO_DIR="${REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 REPO_DIR="$(cd "$REPO_DIR" 2>/dev/null && pwd || echo "$REPO_DIR")"
 MODULES="${MODULES:-inbox todo ops surf radar}"
 BROWSER_UID="${BROWSER_UID:-1002}"
-JOURNALD_CONF="${JOURNALD_CONF:-/etc/systemd/journald.conf}"
+# 主文件只认第一个存在的（新版 systemd 在 /etc 没有时读 /usr/lib 下的厂商主文件）
+JOURNALD_CONF="${JOURNALD_CONF:-/etc/systemd/journald.conf /run/systemd/journald.conf /usr/local/lib/systemd/journald.conf /usr/lib/systemd/journald.conf}"
 # drop-in 目录按优先级从低到高
 JOURNALD_DROPIN_DIRS="${JOURNALD_DROPIN_DIRS:-/usr/lib/systemd/journald.conf.d /usr/local/lib/systemd/journald.conf.d /run/systemd/journald.conf.d /etc/systemd/journald.conf.d}"
 JOURNAL_DIR="${JOURNAL_DIR:-/var/log/journal}"
+RUNTIME_JOURNAL_DIR="${RUNTIME_JOURNAL_DIR:-/run/log/journal}"
 if [ -z "${NODE_BIN:-}" ]; then
 	if [ -x /opt/node/bin/node ]; then NODE_BIN=/opt/node/bin/node; else NODE_BIN="$(command -v node || true)"; fi
 fi
@@ -115,7 +117,8 @@ check_base() {
 
 # journald 生效的 Storage：主文件之后按文件名顺序读 drop-in，同名只认优先级最高的目录，最后一条 Storage= 生效
 journald_storage() {
-	local dirs=() i f picked="" storage=auto v
+	local dirs=() i f main="" picked="" storage=auto v
+	for f in $JOURNALD_CONF; do [ -f "$f" ] && { main="$f"; break; }; done
 	read -r -a dirs <<<"$JOURNALD_DROPIN_DIRS"
 	for ((i = ${#dirs[@]} - 1; i >= 0; i--)); do
 		for f in "${dirs[i]}"/*.conf; do
@@ -128,7 +131,7 @@ journald_storage() {
 		[ -n "$f" ] || continue
 		v="$(sed -n 's/^[[:space:]]*Storage[[:space:]]*=[[:space:]]*\([A-Za-z]*\).*/\1/p' "$f" | tail -n 1)"
 		[ -n "$v" ] && storage="$v"
-	done < <({ [ -f "$JOURNALD_CONF" ] && printf '0\t%s\n' "$JOURNALD_CONF"; printf '%s' "$picked" | sort -t$'\t' -k1,1; })
+	done < <({ [ -n "$main" ] && printf '0\t%s\n' "$main"; printf '%s' "$picked" | sort -t$'\t' -k1,1; })
 	echo "$storage"
 }
 
@@ -140,9 +143,13 @@ check_journal() {
 		volatile|none) add FAIL "1 日志跨重启" "journald Storage=$storage，重启前的日志会丢"; return ;;
 	esac
 	if [ ! -d "$JOURNAL_DIR" ]; then
-		if [ "$storage" = persistent ]; then add FAIL "1 日志跨重启" "已配 Storage=persistent，但 $JOURNAL_DIR 还没建（systemd-journald 还没重启）"
+		if [ "$storage" = persistent ]; then add FAIL "1 日志跨重启" "已配 Storage=persistent，但 $JOURNAL_DIR 还没建（还没 systemctl restart systemd-journald && journalctl --flush）"
 		else add FAIL "1 日志跨重启" "$JOURNAL_DIR 不存在（Storage=$storage），journal 只在内存里，重启就丢"; fi
 		return
+	fi
+	# 目录在不代表在写：journald 没 flush 时还在往 /run 的内存盘写
+	if compgen -G "$RUNTIME_JOURNAL_DIR/*/system.journal" >/dev/null; then
+		add FAIL "1 日志跨重启" "journal 还在写 $RUNTIME_JOURNAL_DIR（内存），重启就丢；跑 journalctl --flush"; return
 	fi
 	# 别人的开机记录要 root 才看得全
 	if [ "$IS_ROOT" = 1 ] && command -v journalctl >/dev/null 2>&1; then

@@ -222,7 +222,8 @@ systemctl daemon-reload && systemctl enable --now dsh-personal.service
 
 ```bash
 install -D -m 0644 -o root -g root deploy/journald/50-dsh-persistent.conf /etc/systemd/journald.conf.d/50-dsh-persistent.conf
-systemctl restart systemd-journald   # 只重启日志守护进程，dsh-personal 不受影响；journald 自己建 /var/log/journal
+systemctl restart systemd-journald   # 只重启日志守护进程，dsh-personal 不受影响
+journalctl --flush                   # 把本次开机还在内存里的记录搬到 /var/log/journal（目录自动建），之后直接写盘
 journalctl --disk-usage && journalctl --list-boots | tail -n 3
 ```
 
