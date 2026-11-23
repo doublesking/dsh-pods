@@ -14,6 +14,7 @@
 | `browser/compose.yml` | `/srv/pod-browser/compose.yml` | 隔离 Chromium + socat CDP 边车容器编排 |
 | `browser/pod-browser-fence.nft` | `/etc/nftables/pod-browser-fence.nft` | 浏览器出站网络围栏（阻断宿主机与内网） |
 | `browser/pod-browser-fence.service` | `/etc/systemd/system/pod-browser-fence.service` | 出站围栏开机自启单元 |
+| `schedule.md` | `/home/dsh/work/docs/schedule.md` | 定时任务错峰表：dsh 定时任务与 systemd 定时器的时间、错峰规则 |
 | `memory-template/` | `/home/dsh/work/memory/` | 长期记忆库空白骨架（`INDEX.md` 及 5 类子文件） |
 | `verify-e2e.sh` | 不部署，在服务器上直接运行 | 复现部署只读自检：按部署指南 §6.2 逐项输出 `PASS / FAIL / SKIP`；以 `dsh` 运行时需 root 的项记 SKIP，`--trial` 检查试验实例 3084 |
 
