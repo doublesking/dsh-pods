@@ -76,9 +76,10 @@ test('module guidelines and docs agree with the schedule table', () => {
   for (const r of fixed.filter((x) => x.kind === 'dsh' && x.freq === '每天' && !x.owner.includes('Inbox'))) {
     assert.ok(work.includes(`| 每天 ${r.time} | ${r.name} |`), r.name)
   }
-  const timer = fixed.find((r) => r.kind === 'timer')
+  const timer = (unit) => fixed.find((r) => r.kind === 'timer' && r.name.includes(unit))
   assert.ok(read('deploy/dsh/AGENTS.md').includes('每晚复盘**（23:00 定时任务）'))
-  assert.ok(timer.time === '23:45')
+  assert.ok(timer('pod-history.timer').time === '23:45')
+  assert.ok(read('deploy/systemd/pod-verify.timer').includes(`OnCalendar=*-*-* ${timer('pod-verify.timer').time}:00 Asia/Shanghai`))
 })
 
 test('global guidelines point at the schedule table before creating schedules', () => {
