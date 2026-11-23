@@ -32,7 +32,7 @@
 - 外网：能不能连 baidu、github。
 - 占用：缓存、回收站、会话目录多大。
 - 到期：`watchlist.md` 里快到期的事。
-- 部署自检：root 的 `pod-verify.timer`（开机 10 分钟后、每天 07:40）跑只读部署自检，`check.sh` 读它的最新结果 `/var/lib/pod-verify/latest.txt`：有 FAIL 报 `FAIL | 部署自检 | N 项 FAIL：项目名…`，照「FAIL 发邮件」发（去重、恢复照旧）；没有结果或超过 26 小时没更新报 WARN。哪一项、为什么失败，直接读这个文件（你能读，改不了），不要自己去补跑 root 的检查。
+- 部署自检：root 的 `pod-verify.timer`（开机 10 分钟后、每天 07:40）跑只读部署自检，`check.sh` 读它的最新结果 `/var/lib/pod-verify/latest.txt`：有 FAIL 报 `FAIL | 部署自检 | N 项 FAIL：项目名…`，照「FAIL 发邮件」发（去重、恢复照旧）；没有结果或超过 26 小时没更新报 WARN（这时旧结果里的 FAIL 不再算 FAIL）。哪一项、为什么失败，直接读这个文件（你能读，改不了），不要自己去补跑 root 的检查。
 - **审计日报**（每天 08:00 那次巡检做，手动巡检不做）：放一个 `fence-report` 请求，读结果后按下面判：
   - `fence_decoy` 命中 > 0 → `FAIL | 诱饵被读 | 哪个程序`。诱饵文件正常程序不会读，命中就是有人在翻凭据。
   - `fence_tamper` 命中 > 0，而今天账本里（本目录和 `~/work/.agent-log/`）没有对应的、Doubles 批准过的安装或改动 → `FAIL | 运行时被改 | 哪个程序`；有对应批准记录就 `INFO`。

@@ -212,10 +212,12 @@ check_verify() {
 	fails="$(grep -c '^FAIL | ' "$f")"
 	items="$(awk -F' [|] ' '$1 == "FAIL" { sub(/^[0-9]+ /, "", $2); if (!seen[$2]++) out = out (out ? "、" : "") $2 } END { print out }' "$f")"
 	summary="$(head -n 1 "$f" | sed -n 's/^总体 [A-Z]*（\(FAIL [0-9]* · PASS [0-9]* · SKIP [0-9]*\)）.*/\1/p')"
-	if [ "$fails" -gt 0 ]; then add FAIL "部署自检" "$fails 项 FAIL：$items（${when:-时间未知} 那次）"
-	elif [ -n "$summary" ]; then add OK "部署自检" "全部通过（${when:-时间未知}，${summary#FAIL 0 · }）"
-	else add WARN "部署自检" "结果文件看不懂：$f"; fi
-	[ "$age_h" -ge "$VERIFY_MAX_AGE_H" ] && add WARN "部署自检" "上次结果是 $age_h 小时前，定时自检可能停了"
+	if [ -z "$summary" ]; then add WARN "部署自检" "结果文件看不懂：$f"
+	# 过期的结果只报 WARN：旧 FAIL 不能隔天再触发一次 FAIL 邮件
+	elif [ "$age_h" -ge "$VERIFY_MAX_AGE_H" ]; then
+		add WARN "部署自检" "上次结果是 $age_h 小时前，定时自检可能停了（那次 $fails 项 FAIL）"
+	elif [ "$fails" -gt 0 ]; then add FAIL "部署自检" "$fails 项 FAIL：$items（${when:-时间未知} 那次）"
+	else add OK "部署自检" "全部通过（${when:-时间未知}，${summary#FAIL 0 · }）"; fi
 	return 0
 }
 
