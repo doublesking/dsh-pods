@@ -1,26 +1,34 @@
 #!/usr/bin/env bash
 # DSH Pods 复现部署只读自检：把部署指南 §6.2 的验收清单能脚本化的部分逐项跑一遍。
-# 只读：不重启、不改配置、不写文件、不发问答（不耗 token），也不打开任何被 auditd 监视读取的凭据文件（只 stat）。
-# 用法：deploy/verify-e2e.sh [--trial] [--help]
+# 只读：不重启、不改配置、不写文件（--save 的目录除外）、不发问答（不耗 token），也不打开任何被 auditd 监视读取的凭据文件（只 stat）。
+# 用法：deploy/verify-e2e.sh [--trial] [--save DIR] [--help]
 #   以 dsh 身份运行时，需要 root 的项（nft、auditctl、sudo -l、/etc/dsh-personal.env）记为 SKIP；
 #   需要这些项时由管理员用 `sudo bash deploy/verify-e2e.sh` 运行（命令同样只读）。
 #   --trial：检查试验实例（127.0.0.1:3084、~/.dsh-staging、~/work-staging、profile personal-staging，没有 systemd 单元）。
+#   --save DIR：结果同时写进 DIR/latest.txt 和 DIR/YYYYMMDD-HHMMSS.txt（0644，只留最近 30 份）；这是唯一会写的地方。
+#   定时运行（deploy/systemd/pod-verify.timer）就用它，Ops 巡检读 latest.txt。UNIT_TESTS=0 时不跑第 3 项单元测试。
 # 路径和端口都可以用同名环境变量覆盖，见下方「配置」。
 # 输出：第一行总体结论，之后一项一行「级别 | 序号 项目 | 结果」，级别 FAIL > PASS > SKIP。
-# 退出码：0 没有 FAIL；1 有 FAIL；2 参数错误。
+# 退出码：0 没有 FAIL；1 有 FAIL；2 参数错误或 --save 写不进去。
 set -u
 export LC_ALL=C
 
-usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
 
 TRIAL=0
-for arg in "$@"; do
-	case "$arg" in
+SAVE_DIR=""
+while [ $# -gt 0 ]; do
+	case "$1" in
 		--trial) TRIAL=1 ;;
+		--save)
+			[ $# -ge 2 ] && [ -n "$2" ] || { echo "--save 后面要跟目录（见 --help）" >&2; exit 2; }
+			SAVE_DIR="$2"; shift ;;
 		-h|--help) usage; exit 0 ;;
-		*) echo "未知参数：$arg（见 --help）" >&2; exit 2 ;;
+		*) echo "未知参数：$1（见 --help）" >&2; exit 2 ;;
 	esac
+	shift
 done
+SAVE_KEEP=30
 
 # 配置
 DSH_USER_HOME="${DSH_USER_HOME:-/home/dsh}"
@@ -56,7 +64,13 @@ MACHINE_ID_FILE="${MACHINE_ID_FILE:-/etc/machine-id}"
 if [ -z "${NODE_BIN:-}" ]; then
 	if [ -x /opt/node/bin/node ]; then NODE_BIN=/opt/node/bin/node; else NODE_BIN="$(command -v node || true)"; fi
 fi
+DSH_USER="${DSH_USER:-dsh}"
 IS_ROOT=0; [ "$(id -u)" = 0 ] && IS_ROOT=1
+# dsh 能改的文件（插件、启动器、记忆索引）以 root 跑时也用 dsh 的身份去读：
+# 符号链接指到 dsh 本来读不到的文件就读不到，报告里不会多出 dsh 原本拿不到的信息
+as_dsh() {
+	if [ "$IS_ROOT" = 1 ] && id -u "$DSH_USER" >/dev/null 2>&1; then runuser -u "$DSH_USER" -- "$@"; else "$@"; fi
+}
 
 LINES=()
 add() { LINES+=("$1 | $2 | $3"); }
@@ -95,7 +109,7 @@ check_loopback_port() {
 	else add PASS "$id $name" "$port 只监听在 $(tr '\n' ' ' <<<"$addrs" | sed 's/ $//')"; fi
 }
 
-pkg_version() { sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -n 1; }
+pkg_version() { as_dsh sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -n 1; }
 
 # 1 基座运行状态
 check_base() {
@@ -172,7 +186,7 @@ check_syntax() {
 		"pod-gemini 中转|$DSH_USER_HOME/agy/relay.mjs|"; do
 		IFS='|' read -r name file ver <<<"$entry"
 		if [ ! -f "$file" ]; then add FAIL "2 插件语法" "$name 不存在：$file"; continue; fi
-		if "$NODE_BIN" --check "$file" >/dev/null 2>&1; then
+		if as_dsh "$NODE_BIN" --check "$file" >/dev/null 2>&1; then
 			add PASS "2 插件语法" "$name 通过${ver:+（版本 $(pkg_version "$ver")）}"
 		else
 			add FAIL "2 插件语法" "$name 语法检查失败：$file"
@@ -182,6 +196,7 @@ check_syntax() {
 
 # 3 单元测试：在本仓库检出里跑（部署副本不一定带测试）；测试只写系统临时目录
 check_unit_tests() {
+	if [ "${UNIT_TESTS:-1}" = 0 ]; then add SKIP "3 单元测试" "这次不跑（UNIT_TESTS=0）"; return; fi
 	if [ -z "$NODE_BIN" ]; then add FAIL "3 单元测试" "找不到 node"; return; fi
 	local entry name dir glob files out
 	for entry in "dsh-pod-ui|dsh-pod-ui|tests" "pod-muse-nudge|pod-muse-nudge|test" "pod-gemini|pod-gemini|test"; do
@@ -261,8 +276,8 @@ check_fences() {
 # 8 bwrap MCP 启动器：只做静态检查。真正去读凭据验证隔离会命中 fence_secret，要人工做
 check_mcp() {
 	if [ ! -f "$MCP_RUN" ]; then add FAIL "8 MCP 沙箱" "$MCP_RUN 不存在"; return; fi
-	if ! bash -n "$MCP_RUN" 2>/dev/null; then add FAIL "8 MCP 沙箱" "$MCP_RUN 语法错误"; return; fi
-	if grep -q 'bwrap' "$MCP_RUN" && grep -q -- '--unshare-all' "$MCP_RUN"; then
+	if ! as_dsh bash -n "$MCP_RUN" 2>/dev/null; then add FAIL "8 MCP 沙箱" "$MCP_RUN 语法错误"; return; fi
+	if as_dsh grep -q 'bwrap' "$MCP_RUN" && as_dsh grep -q -- '--unshare-all' "$MCP_RUN"; then
 		add PASS "8 MCP 沙箱" "启动器经 bwrap --unshare-all 启动"
 	else
 		add FAIL "8 MCP 沙箱" "启动器里没有 bwrap --unshare-all"
@@ -273,8 +288,9 @@ check_mcp() {
 check_memory() {
 	local index="$WORK_DIR/memory/INDEX.md" lines bytes
 	if [ -f "$index" ]; then
-		lines="$(wc -l <"$index" | tr -d ' ')"; bytes="$(wc -c <"$index" | tr -d ' ')"
-		if [ "$lines" -le 80 ] && [ "$bytes" -le 4096 ]; then add PASS "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节"
+		if ! read -r lines bytes _ < <(as_dsh wc -l -c -- "$index" 2>/dev/null) || [ -z "$bytes" ]; then
+			add FAIL "9 记忆索引" "INDEX.md 存在但 $DSH_USER 读不到"
+		elif [ "$lines" -le 80 ] && [ "$bytes" -le 4096 ]; then add PASS "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节"
 		else add FAIL "9 记忆索引" "INDEX.md $lines 行 / $bytes 字节（上限 80 行 / 4096 字节）"; fi
 	else
 		add FAIL "9 记忆索引" "$index 不存在"
@@ -363,8 +379,29 @@ for l in "${LINES[@]}"; do
 done
 if [ "$fails" -gt 0 ]; then overall=FAIL; else overall=PASS; fi
 target="127.0.0.1:$VERIFY_PORT"; [ "$TRIAL" = 1 ] && target="$target（试验实例）"
-echo "总体 $overall（FAIL $fails · PASS $passes · SKIP $skips）· $target · $(TZ=Asia/Shanghai date '+%F %H:%M') CST"
-for level in FAIL PASS SKIP; do
-	for l in "${LINES[@]}"; do [[ "$l" == "$level "* ]] && echo "$l"; done
-done
+report() {
+	echo "总体 $overall（FAIL $fails · PASS $passes · SKIP $skips）· $target · $(TZ=Asia/Shanghai date '+%F %H:%M') CST"
+	local level l
+	for level in FAIL PASS SKIP; do
+		for l in "${LINES[@]}"; do [[ "$l" == "$level "* ]] && echo "$l"; done
+	done
+}
+
+# 先写临时文件再改名：读的一方（Ops 巡检）不会读到半份；改名只替换目录项，不跟随目标上的符号链接
+save_report() {
+	local dir="$1" tmp="" copy="" old
+	mkdir -p "$dir" && tmp="$(mktemp "$dir/.latest.XXXXXX")" && copy="$(mktemp "$dir/.copy.XXXXXX")" \
+		|| { rm -f ${tmp:+"$tmp"}; return 1; }
+	report >"$tmp" && chmod 644 "$tmp" && cat "$tmp" >"$copy" && chmod 644 "$copy" \
+		&& mv -f "$copy" "$dir/$(TZ=Asia/Shanghai date +%Y%m%d-%H%M%S).txt" \
+		&& mv -f "$tmp" "$dir/latest.txt" || { rm -f "$tmp" "$copy"; return 1; }
+	ls -1 "$dir" | grep -E '^[0-9]{8}-[0-9]{6}\.txt$' | sort -r | tail -n +$((SAVE_KEEP + 1)) \
+		| while IFS= read -r old; do rm -f "$dir/$old"; done
+}
+
+report
+if [ -n "$SAVE_DIR" ] && ! save_report "$SAVE_DIR"; then
+	echo "结果没能写进 $SAVE_DIR" >&2
+	exit 2
+fi
 [ "$fails" -eq 0 ]

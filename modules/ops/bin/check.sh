@@ -2,6 +2,7 @@
 # Ops 巡检：只读。不重启、不改配置、不向邻居服务发请求（邻居只看端口在不在听）。
 # 用法：bin/check.sh [--save]   --save 时同时写 reports/YYYY-MM-DD-HHMM.txt（CST）
 # 输出：第一行总体结论，之后一项一行：「级别 | 项目 | 结果」。级别 FAIL > WARN > OK > INFO。
+# 还会读 root 定时部署自检的最新结果（/var/lib/pod-verify/latest.txt），有 FAIL 就报「部署自检」FAIL。
 # 会顺带跑 bin/scan.py（系统更新、需要重启、npm 依赖漏洞、Node/dsh/xray/tailscale 新版本），详情见 reports/scan-detail-latest.txt
 set -u
 export LC_ALL=C
@@ -200,6 +201,31 @@ check_sizes() {
 	else add INFO "占用" "${summary% · }"; fi
 }
 
+# 部署自检：root 定时跑 verify-e2e.sh（pod-verify.timer，开机 10 分钟后、每天 07:40）留下的最新结果，这里只读
+VERIFY_RESULT="${VERIFY_RESULT:-/var/lib/pod-verify/latest.txt}"
+VERIFY_DUE_MIN=$((7 * 60 + 40))
+VERIFY_GRACE_MIN=15
+check_verify() {
+	local f="$VERIFY_RESULT" when age_h fails items summary now mtime cst due
+	if [ ! -r "$f" ]; then add WARN "部署自检" "没有结果（pod-verify.timer 没装或还没跑过）"; return; fi
+	when="$(head -n 1 "$f" | sed -n 's/.*· \([0-9-]* [0-9:]*\) CST$/\1/p')"
+	now="$(date +%s)"; mtime="$(date -r "$f" +%s)"; age_h=$(( (now - mtime) / 3600 ))
+	# 最近一次应该跑完的 07:40（CST 固定 UTC+8）：早于它的结果就是定时自检漏跑了
+	cst=$(( (now + 8 * 3600) % 86400 ))
+	due=$(( now - cst + VERIFY_DUE_MIN * 60 ))
+	[ "$cst" -lt $(( (VERIFY_DUE_MIN + VERIFY_GRACE_MIN) * 60 )) ] && due=$(( due - 86400 ))
+	fails="$(grep -c '^FAIL | ' "$f")"
+	items="$(awk -F' [|] ' '$1 == "FAIL" { sub(/^[0-9]+ /, "", $2); if (!seen[$2]++) out = out (out ? "、" : "") $2 } END { print out }' "$f")"
+	summary="$(head -n 1 "$f" | sed -n 's/^总体 [A-Z]*（\(FAIL [0-9]* · PASS [0-9]* · SKIP [0-9]*\)）.*/\1/p')"
+	if [ -z "$summary" ]; then add WARN "部署自检" "结果文件看不懂：$f"
+	# 漏跑本身就是 FAIL（项目名不变，当天去重照旧）；不拿旧结果当新的 FAIL 或「已恢复」
+	elif [ "$mtime" -lt "$due" ]; then
+		add FAIL "部署自检" "定时自检没按时跑：上次结果是 $age_h 小时前（那次 $fails 项 FAIL）"
+	elif [ "$fails" -gt 0 ]; then add FAIL "部署自检" "$fails 项 FAIL：$items（${when:-时间未知} 那次）"
+	else add OK "部署自检" "全部通过（${when:-时间未知}，${summary#FAIL 0 · }）"; fi
+	return 0
+}
+
 # watchlist.md 里的到期事项：「- YYYY-MM-DD | 事项 | 提前几天提醒」
 check_watchlist() {
 	local file="$HERE/watchlist.md" today_s line date item ahead d_s days
@@ -244,6 +270,7 @@ check_entry
 check_outbound
 check_sizes
 check_watchlist
+check_verify
 collect_scan
 
 fails=0; warns=0
