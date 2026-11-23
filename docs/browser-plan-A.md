@@ -41,8 +41,8 @@
     - 只关了自己开的标签，你的 NBER 标签没动。
     - 这段测试对话留在 Surf 会话里，嫌碍眼可以在 Surf 菜单里点「换新会话」。
 - **阶段 3 ✅**
-  - 看屏入口 `https://browser.uraid.eu.org/`：你在 Lucky 加的子规则，不开 BasicAuth，用的是容器自带的密码。操作单见 [ops-ticket-P1-browser-entry.md](ops-ticket-P1-browser-entry.md)。DNS 泛解析和泛域名证书本来就覆盖，没另外处理。
-  - 外网验收：不带密码返回 401，`realm="Login"`，说明请求到了容器而不是被 Lucky 拦下；证书匹配；`/websockets` 的升级请求也到了容器；ds.uraid.eu.org 不受影响。
+  - 看屏入口 `https://browser.example.com/`：你在 Lucky 加的子规则，不开 BasicAuth，用的是容器自带的密码。操作单见 [ops-ticket-P1-browser-entry.md](ops-ticket-P1-browser-entry.md)。DNS 泛解析和泛域名证书本来就覆盖，没另外处理。
+  - 外网验收：不带密码返回 401，`realm="Login"`，说明请求到了容器而不是被 Lucky 拦下；证书匹配；`/websockets` 的升级请求也到了容器；dsh.example.com 不受影响。
   - **我没验证的**：登录后的画面、操作是否跟手、手机端能不能用。这几项要输密码，留给你。
   - AGENTS.md「浏览器」一节写进了这个入口：遇到登录时，Pod 把链接发给你，等你回「好了」再继续。备份在 `.backup/agents-browser-entry-20261108T100533Z/`。
 
@@ -148,7 +148,7 @@ dsh-personal ── dsh-mcp-client（stdio）── @playwright/mcp --cdp-endpoi
 
 ## 2. 需要你先拍板的 5 件事
 
-1. **看屏入口的域名**：比如 `browser.uraid.eu.org`（DNS + Lucky 子规则由你在面板操作，Lucky 是邻居服务）。
+1. **看屏入口的域名**：比如 `browser.example.com`（DNS + Lucky 子规则由你在面板操作，Lucky 是邻居服务）。
 2. **认证放哪一层**（二选一，不能叠：Lucky BasicAuth 和容器自带的密码都用 `Authorization` 头，会打架）：
    - **推荐：容器自带密码**（`CUSTOM_USER`/`PASSWORD`），Lucky 只做纯反代。好处是连本机回环访问也要密码。
    - 或：Lucky BasicAuth，容器不设密码。

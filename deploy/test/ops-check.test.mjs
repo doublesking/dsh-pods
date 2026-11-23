@@ -140,3 +140,25 @@ test('Ops check.sh leaves quota WARNs out of the overall result but counts every
   assert.equal(overall(['WARN | 端口 | 没在听：x', ...quotaWarns]), 'WARN 0 1')
   assert.equal(overall(['FAIL | 部署自检 | 1 项 FAIL', ...quotaWarns]), 'FAIL 1 0')
 })
+
+const DOMAIN_LINE = SRC.match(/^DOMAIN=.*$/m)[0]
+
+function domainChecks(domainFile, env = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ops-domain-'))
+  if (domainFile !== null) fs.writeFileSync(path.join(dir, 'domain'), domainFile)
+  return run(`HERE='${dir}'\n${DOMAIN_LINE}\necho "DOMAIN=$DOMAIN" >'${dir}/out'\n${fn('check_cert')}\n${fn('check_entry')}\n[ -n "$DOMAIN" ] || { check_cert; check_entry; }`, env)
+    .concat(fs.readFileSync(path.join(dir, 'out'), 'utf8').trim())
+}
+
+test('Ops check.sh keeps the public domain out of the repo: env, then the untracked domain file', () => {
+  assert.doesNotMatch(DOMAIN_LINE, /\.(org|com|net)\b/)
+  assert.deepEqual(domainChecks('dsh.example.com\n').filter(Boolean), ['DOMAIN=dsh.example.com'])
+  assert.deepEqual(domainChecks('dsh.example.com', { OPS_DOMAIN: 'other.example.org' }).filter(Boolean), ['DOMAIN=other.example.org'])
+})
+
+test('Ops check.sh warns and skips the certificate and entry checks when no domain is configured', () => {
+  const lines = domainChecks(null)
+  assert.match(lines[0], /^WARN \| 证书 \| 没配公网域名（.*\/domain），没查$/)
+  assert.match(lines[1], /^WARN \| 公网入口 \| 没配公网域名（.*\/domain），没查$/)
+  assert.equal(lines[2], 'DOMAIN=')
+})

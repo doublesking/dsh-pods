@@ -78,7 +78,7 @@ profile 的 bundles：`dsh-base`、`dsh-web-app`，实验性的 `auto-review`、
 
 | 设施 | 说明 |
 |---|---|
-| **Pod 浏览器** | `/srv/pod-browser`（Docker，Chromium + Selkies 桌面）。MCP 经 bwrap 沙箱连 CDP；主人在 `https://browser.uraid.eu.org/` 看屏、接管登录。出站防火墙只放公网。详见 §1.5 |
+| **Pod 浏览器** | `/srv/pod-browser`（Docker，Chromium + Selkies 桌面）。MCP 经 bwrap 沙箱连 CDP；主人在 `https://browser.example.com/` 看屏、接管登录。出站防火墙只放公网。详见 §1.5 |
 | **OCR** | RapidOCR，Surf 的 `bin/ocr`，坐标与页面快照一致。详见 §1.5 |
 | **Ops 白名单执行器** | root 的 `pod-ops` 服务按固定动作清单执行（只读 3 个、需批准的修复 4 个）；Ops 往 `requests/` 放申请触发 |
 | **Gemini 中转** | `~/agy/run.sh` → `relay.mjs` → `sandbox.sh`（均 root 所有）；管续会话、选模型、卡住重试、额度降级，并写状态板，详见 §5 |
@@ -94,7 +94,7 @@ profile 的 bundles：`dsh-base`、`dsh-web-app`，实验性的 `auto-review`、
 **链路**
 
 ```
-主人（手机 / 电脑）── https://browser.uraid.eu.org/ ── Lucky 子规则 ──► 127.0.0.1:3000  网页桌面（Selkies，容器自带密码）
+主人（手机 / 电脑）── https://browser.example.com/ ── Lucky 子规则 ──► 127.0.0.1:3000  网页桌面（Selkies，容器自带密码）
                                                                               │ 同一个 Chromium
 Pod 会话 ── mcp__browser__* ── dsh-mcp-client ── ~/mcp/run.sh（bwrap 沙箱）     │
             └─ @playwright/mcp ── CDP 127.0.0.1:9224 ── socat 边车 ──► Chromium（容器 pod-browser）
@@ -109,7 +109,7 @@ Pod 会话 ── mcp__browser__* ── dsh-mcp-client ── ~/mcp/run.sh（bw
 | 容器 | `/srv/pod-browser/compose.yml`（root 700）。`pod-browser`：linuxserver/chromium（Chrome 156，镜像按 digest 锁定），PUID 1002，限 1.5 核 / 3G；`pod-browser-cdp`：socat 边车，把容器内只绑回环的调试口转出来 |
 | 端口 | `127.0.0.1:3000` 网页桌面、`127.0.0.1:9224` CDP，**都只在本机回环** |
 | 资料目录 | `/srv/pod-browser/config/chromium-cdp`（cookie、登录态在这里，约 160M）。Chromium 约 30 秒才把 cookie 写盘，刚登录完别马上重启 |
-| 看屏入口 | `https://browser.uraid.eu.org/`：Lucky 子规则 → 3000，**不开 Lucky 认证**（会和容器自带的 Basic 认证打架），用户名 `pod`，密码在服务器 `/srv/pod-browser/.env`（root 600）。泛域名证书已覆盖 |
+| 看屏入口 | `https://browser.example.com/`：Lucky 子规则 → 3000，**不开 Lucky 认证**（会和容器自带的 Basic 认证打架），用户名 `pod`，密码在服务器 `/srv/pod-browser/.env`（root 600）。泛域名证书已覆盖 |
 | MCP | `@playwright/mcp` 0.0.83，装在 `~/mcp/playwright`（root 只读）；patch 里 `mcp-browser` 条目以 `insert` 加入，`args: ["--caps=vision", "--snapshot-boxes"]`，改 args 会热重载。共 31 个工具，含 6 个坐标工具 `browser_mouse_*` |
 | 输出目录 | `~/work/modules/surf/browser/`：快照、截图、下载都落在这里，要上传的文件也得先放这里（浏览器只看得见这个目录） |
 | 模型识图 | patch 里模型声明加了 `input: ["text", "image"]`（原先没写，dsh 默认按纯文字处理）。截图工具只返回文件路径，模型再用读图工具读进来；11-08 实测确认是真识图 |
@@ -386,7 +386,7 @@ Pod 会话 ── mcp__browser__* ── dsh-mcp-client ── ~/mcp/run.sh（bw
 - compose 里固定了 `hostname: pod-browser` 和网桥名 `br-podbrowser`，**都不能改**：主机名一变，Chromium 的资料锁（`SingletonLock`）会认成"别的机器在用"，静默不开调试口（socat 日志刷 `Connection refused`）；网桥名一变，围栏规则就匹配不上。万一卡锁：停容器，`sudo sh -c 'mv …/chromium-cdp/Singleton* <trash>'`，再起。
 - 围栏：改 `/etc/nftables/pod-browser-fence.nft` 后 `sudo nft -c -f` 校验、`sudo nft -f` 原子重载；回滚 `sudo systemctl disable --now pod-browser-fence`。复查用容器里跑 `nc -z` 探测（`docker exec -i pod-browser sh -s`）。
 - MCP 参数：改 patch 里 `mcp-browser` 的 `args` 即可热重载，进程会按新参数重起；`run.sh` 本身改了要靠改一下 args 触发重载。
-- 看屏入口自检不需要密码：`curl -I https://browser.uraid.eu.org/` 应是 401 且 `realm="Login"`；若是 `realm="Authorization Required"`，说明 Lucky 误开了 BasicAuth。
+- 看屏入口自检不需要密码：`curl -I https://browser.example.com/` 应是 401 且 `realm="Login"`；若是 `realm="Authorization Required"`，说明 Lucky 误开了 BasicAuth。
 - 测浏览器时只开自己的标签、只关自己的标签；`browser_navigate` 只把快照存成文件链接，要内联内容就再调一次 `browser_snapshot`。
 
 **测试**：在主人的 Edge（huashu-chrome）里操作；测试消息标【部署测试】；测试会话用完归档。后台标签页里计时器和动画会被节流，扩展常超时、气泡会晚出现，需要时开新标签或用本地预览页。
@@ -427,7 +427,7 @@ Pod 会话 ── mcp__browser__* ── dsh-mcp-client ── ~/mcp/run.sh（bw
 | 模块准则 | 本地 `modules/`，服务器 `~/work/modules/` |
 | 工单 | 本地 `modules/ops/tickets/`，服务器 `~/work/modules/ops/tickets/` |
 | Gemini | 程序 `~/.local/bin/agy`；启动链 `~/agy/run.sh` → `relay.mjs` → `sandbox.sh`（本地源 `pod-gemini/`）；任务目录 `~/work/gemini/`；状态板 `~/work/gemini/_board/board.json` |
-| 浏览器 | 容器 `/srv/pod-browser/`（compose、`.env` 密码、`config/` 资料）；MCP 启动器 `~/mcp/run.sh`、包 `~/mcp/playwright/`；输出目录 `~/work/modules/surf/browser/`；围栏 `/etc/nftables/pod-browser-fence.nft`；看屏 `https://browser.uraid.eu.org/`；方案与过程 本地 `browser-plan-A.md`、操作单 `ops-ticket-P1-browser-entry.md` |
+| 浏览器 | 容器 `/srv/pod-browser/`（compose、`.env` 密码、`config/` 资料）；MCP 启动器 `~/mcp/run.sh`、包 `~/mcp/playwright/`；输出目录 `~/work/modules/surf/browser/`；围栏 `/etc/nftables/pod-browser-fence.nft`；看屏 `https://browser.example.com/`；方案与过程 本地 `browser-plan-A.md`、操作单 `ops-ticket-P1-browser-entry.md` |
 | OCR | 环境 `~/ocr/venv`（`requirements.lock`）；入口 `~/work/modules/surf/bin/ocr` |
 | Ops 执行器 | 本地 `pod-ops/`，服务器 `/usr/local/libexec/pod-ops/` |
 | 原型 | 本地 `ui-prototype/`（含新消息水泡预览 `unread-bubble-preview.html`） |

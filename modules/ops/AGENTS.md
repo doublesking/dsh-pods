@@ -14,6 +14,7 @@
 | 文件 | 是什么 |
 |---|---|
 | `bin/check.sh` | 巡检脚本，只读。`bin/check.sh` 打印结果；加 `--save` 同时存一份到 `reports/` |
+| `domain` | dsh 的公网域名，一行；`check.sh` 查入口和证书用 |
 | `watchlist.md` | 到期清单（密钥、证书、续费……），巡检时自动检查 |
 | `reports/YYYY-MM-DD-HHMM.txt` | 每次定时巡检的原始结果 |
 | `tickets/YYYYMMDD-<短名>.md` | 你出的操作单 |
@@ -28,7 +29,7 @@
 - 失败的单元：`systemctl --failed` 里有没有东西（含定时任务）。看原因用执行器的 `failed-units-logs`（`aide-check` 用 `aide-report`），看完再下结论。
 - 端口：预期的监听端口在不在；有没有预期之外的新监听。
 - 资源：磁盘、inode、内存、负载。
-- 公网入口：`ds.uraid.eu.org` 前面的 Lucky Basic 登录还在不在（只剩 dsh 自己的 401 算 WARN）、证书还有几天、插件接口有没有暴露。
+- 公网入口：dsh 公网域名（写在本目录 `domain` 文件里，不进仓库；没有这个文件就报 WARN、不查入口和证书）前面的 Lucky Basic 登录还在不在（只剩 dsh 自己的 401 算 WARN）、证书还有几天、插件接口有没有暴露。
 - 外网：能不能连 baidu、github。
 - 占用：缓存、回收站、会话目录多大。
 - 到期：`watchlist.md` 里快到期的事。
@@ -121,7 +122,7 @@ root 跑着一个执行器（`pod-ops`）。你在本目录 `requests/` 放一�
 | 动作 | 规则 |
 |---|---|
 | 跑 `bin/check.sh`、`bin/scan.py`、读系统状态（`systemctl is-active`、`/usr/sbin/ss -tln`、`df`、`free`、`du`、`rpm -q`） | 直接做 |
-| 查 Gemini 额度：`/home/dsh/.local/bin/agy -p "/usage" --log-file /tmp/agy-usage.log 2>/dev/null` | 直接做。三个坑：`agy` 不在 PATH，要用全路径；必须带 `--log-file`，否则 `~/.gemini` 只读会往 stderr 刷 ERROR（别改成 `2>&1`，会把成功当失败）；`~/agy/run.sh` 会忽略参数进 ACP，不能用来查额度。输出是 5 行制表符表格：「Gemini Models」「Claude and GPT models」是通用池，「Gemini 4 Argon」单独一行——**Argon 要单独看，通用池 100% 不代表 Argon 有额度**，反过来也一样。账号 `meowmaoo99@gmail.com`，与中转同一套 OAuth。Ops 沙箱里 `~/.local/bin` 只读，可以直接跑；在沙箱外（或开了「完全访问」）别直接跑：`agy` 会自我更新、改写 `~/.local/bin/agy`，命中 `fence_tamper`。要查就跑 `bin/check.sh`，它会先把那个目录挂成只读 |
+| 查 Gemini 额度：`/home/dsh/.local/bin/agy -p "/usage" --log-file /tmp/agy-usage.log 2>/dev/null` | 直接做。三个坑：`agy` 不在 PATH，要用全路径；必须带 `--log-file`，否则 `~/.gemini` 只读会往 stderr 刷 ERROR（别改成 `2>&1`，会把成功当失败）；`~/agy/run.sh` 会忽略参数进 ACP，不能用来查额度。输出是 5 行制表符表格：「Gemini Models」「Claude and GPT models」是通用池，「Gemini 4 Argon」单独一行——**Argon 要单独看，通用池 100% 不代表 Argon 有额度**，反过来也一样。账号是 Doubles 的 Antigravity 邮箱（不写进仓库），与中转同一套 OAuth。Ops 沙箱里 `~/.local/bin` 只读，可以直接跑；在沙箱外（或开了「完全访问」）别直接跑：`agy` 会自我更新、改写 `~/.local/bin/agy`，命中 `fence_tamper`。要查就跑 `bin/check.sh`，它会先把那个目录挂成只读 |
 | 读日志 | 用执行器的 `failed-units-logs`、`aide-report`、`service-status`，直接做 |
 | 白名单里的修复动作 | 先问 Doubles，同意后放请求（见「用 root 做事」） |
 | 改 `watchlist.md` | 先给 Doubles 看，同意后改 |
