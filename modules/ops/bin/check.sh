@@ -215,10 +215,17 @@ quota_pct() {
 # Argon 单独一行：通用池 100% 不代表 Argon 有额度，反过来也一样。
 # agy 不在 PATH（在 ~/.local/bin）；必须带 --log-file，否则 ~/.gemini 只读会往 stderr 刷 ERROR，
 # 用 2>&1 会把成功当失败；~/agy/run.sh 会忽略参数进 ACP，不能用来查额度。失败只报 WARN，不影响整体结论。
+# agy 会自我更新、改写 ~/.local/bin/agy，命中 fence_tamper。Ops 沙箱里那里本来只读；
+# 可写时（沙箱外手动跑、「完全访问」）套一层 bwrap 把它挂成只读，和 pod-gemini/sandbox.sh 一样；没有 bwrap 就不查。
 check_ai_quota() {
-	local agy=/home/dsh/.local/bin/agy out argon gw gh cw ch
+	local agy=/home/dsh/.local/bin/agy bwrap=/usr/bin/bwrap out argon gw gh cw ch
+	local bindir="${agy%/*}" run=()
 	[ -x "$agy" ] || { add WARN "Gemini 额度" "找不到 $agy"; return; }
-	out="$(timeout 60 "$agy" -p "/usage" --log-file /tmp/agy-usage.log 2>/dev/null)"
+	if [ -w "$bindir" ] || [ -w "$agy" ]; then
+		[ -x "$bwrap" ] || { add WARN "Gemini 额度" "没查：agy 所在目录可写又没有 bwrap，查额度会让它自我更新"; return; }
+		run=("$bwrap" --dev-bind / / --ro-bind "$bindir" "$bindir" --die-with-parent)
+	fi
+	out="$(timeout 60 ${run[@]+"${run[@]}"} "$agy" -p "/usage" --log-file /tmp/agy-usage.log 2>/dev/null)"
 	[ -n "${out//[[:space:]]/}" ] || { add WARN "Gemini 额度" "取不到 /usage 输出"; return; }
 	argon="$(quota_pct "$out" "Gemini 4 Argon" "Weekly")"
 	gw="$(quota_pct "$out" "Gemini Models" "Weekly")"
@@ -307,9 +314,14 @@ check_watchlist
 check_verify
 collect_scan
 
+# 额度取不到只是该池那一行 WARN，不算进总体（准则：不影响整体结论）。
 fails=0; warns=0
 for l in "${LINES[@]}"; do
-	case "$l" in FAIL*) fails=$((fails+1)) ;; WARN*) warns=$((warns+1)) ;; esac
+	case "$l" in
+		"WARN | Gemini 额度 | "*|"WARN | Claude 额度 | "*) ;;
+		FAIL*) fails=$((fails+1)) ;;
+		WARN*) warns=$((warns+1)) ;;
+	esac
 done
 if [ "$fails" -gt 0 ]; then overall=FAIL; elif [ "$warns" -gt 0 ]; then overall=WARN; else overall=OK; fi
 now="$(TZ=Asia/Shanghai date '+%F %H:%M')"

@@ -42,16 +42,36 @@ test('Ops check.sh treats rpcbind *:111 as known but still flags other unexpecte
   assert.deepEqual(lines.slice(1), ['WARN | 新监听 | 预期之外：*:5555'])
 })
 
-function quota(agyScript) {
+const BWRAP = '/usr/bin/bwrap'
+const STUB_BWRAP = `#!/bin/bash
+printf '%s\\n' "$@" >"$(dirname "$0")/bwrap-args"
+while [ "\${1#--}" != "$1" ]; do case "$1" in --dev-bind|--ro-bind) shift 3 ;; *) shift ;; esac; done
+exec "$@"
+`
+
+// bwrap: 'stub' = fake bwrap that records its options then runs the command; 'missing' = no bwrap.
+// readonlyBin: agy's directory is not writable, as inside the Ops sandbox.
+function quota(agyScript, { bwrap = 'stub', readonlyBin = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ops-quota-'))
-  const agy = path.join(dir, 'agy')
+  const bin = path.join(dir, 'bin')
+  fs.mkdirSync(bin)
+  const agy = path.join(bin, 'agy')
   const args = path.join(dir, 'args')
+  const bwrapPath = path.join(dir, 'bwrap')
   if (agyScript !== null) {
     fs.writeFileSync(agy, `#!/bin/bash\nprintf '%s\\n' "$@" >'${args}'\necho 'ERROR noise' >&2\n${agyScript}\n`)
     fs.chmodSync(agy, 0o755)
   }
-  const body = `${fn('quota_pct')}\n${fn('check_ai_quota').replace(AGY, agy)}\ncheck_ai_quota`
-  return { lines: run(body), args: fs.existsSync(args) ? fs.readFileSync(args, 'utf8').trim().split('\n') : null }
+  if (bwrap === 'stub') fs.writeFileSync(bwrapPath, STUB_BWRAP, { mode: 0o755 })
+  if (readonlyBin) { fs.chmodSync(agy, 0o555); fs.chmodSync(bin, 0o555) }
+  const body = `${fn('quota_pct')}\n${fn('check_ai_quota').replace(AGY, agy).replace(BWRAP, bwrapPath)}\ncheck_ai_quota`
+  try {
+    const lines = run(body)
+    const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n') : null)
+    return { lines, args: read(args), bwrapArgs: read(path.join(dir, 'bwrap-args')), bin, agy }
+  } finally {
+    fs.chmodSync(bin, 0o755)
+  }
 }
 
 const USAGE = [
@@ -85,4 +105,38 @@ test('Ops check.sh warns only for the quota pool it cannot read', () => {
 test('Ops check.sh gives one WARN when agy is missing or prints nothing', () => {
   assert.deepEqual(quota('true').lines, ['WARN | Gemini 额度 | 取不到 /usage 输出'])
   assert.match(quota(null).lines[0], /^WARN \| Gemini 额度 \| 找不到 \/.*\/agy$/)
+})
+
+test('Ops check.sh runs agy with its directory read-only when it is writable, so agy cannot update itself', () => {
+  const { lines, args, bwrapArgs, bin, agy } = quota(table(USAGE))
+  assert.equal(lines.length, 3)
+  assert.deepEqual(args, ['-p', '/usage', '--log-file', '/tmp/agy-usage.log'])
+  assert.deepEqual(bwrapArgs, ['--dev-bind', '/', '/', '--ro-bind', bin, bin, '--die-with-parent', agy, '-p', '/usage', '--log-file', '/tmp/agy-usage.log'])
+})
+
+test('Ops check.sh runs agy directly when its directory is already read-only (Ops sandbox)', { skip: process.getuid?.() === 0 && 'root ignores mode bits' }, () => {
+  const { lines, bwrapArgs } = quota(table(USAGE), { readonlyBin: true, bwrap: 'missing' })
+  assert.equal(lines[0], 'INFO | Gemini 额度 | Argon 剩 0%')
+  assert.equal(bwrapArgs, null)
+})
+
+test('Ops check.sh does not start agy when its directory is writable and bwrap is missing', () => {
+  const { lines, args } = quota(table(USAGE), { bwrap: 'missing' })
+  assert.deepEqual(lines, ['WARN | Gemini 额度 | 没查：agy 所在目录可写又没有 bwrap，查额度会让它自我更新'])
+  assert.equal(args, null)
+})
+
+function overall(lines) {
+  const tally = SRC.match(/^fails=0; warns=0$[\s\S]*?^if \[ "\$fails" -gt 0 \][^\n]*$/m)[0]
+  const script = `LINES=(${lines.map((l) => `'${l}'`).join(' ')})\n${tally}\necho "$overall $fails $warns"`
+  const r = spawnSync('bash', ['-c', script], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  return r.stdout.trim()
+}
+
+test('Ops check.sh leaves quota WARNs out of the overall result but counts every other WARN and FAIL', () => {
+  const quotaWarns = ['WARN | Gemini 额度 | 取不到 /usage 输出', 'WARN | Claude 额度 | Claude/GPT 池缺行（Weekly / Five Hour）']
+  assert.equal(overall(['OK | 服务 | 都在跑', ...quotaWarns]), 'OK 0 0')
+  assert.equal(overall(['WARN | 端口 | 没在听：x', ...quotaWarns]), 'WARN 0 1')
+  assert.equal(overall(['FAIL | 部署自检 | 1 项 FAIL', ...quotaWarns]), 'FAIL 1 0')
 })
