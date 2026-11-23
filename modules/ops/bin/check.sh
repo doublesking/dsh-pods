@@ -203,19 +203,24 @@ check_sizes() {
 
 # 部署自检：root 定时跑 verify-e2e.sh（pod-verify.timer，开机 10 分钟后、每天 07:40）留下的最新结果，这里只读
 VERIFY_RESULT="${VERIFY_RESULT:-/var/lib/pod-verify/latest.txt}"
-VERIFY_MAX_AGE_H=26
+VERIFY_DUE_MIN=$((7 * 60 + 40))
+VERIFY_GRACE_MIN=15
 check_verify() {
-	local f="$VERIFY_RESULT" when age_h fails items summary
+	local f="$VERIFY_RESULT" when age_h fails items summary now mtime cst due
 	if [ ! -r "$f" ]; then add WARN "部署自检" "没有结果（pod-verify.timer 没装或还没跑过）"; return; fi
 	when="$(head -n 1 "$f" | sed -n 's/.*· \([0-9-]* [0-9:]*\) CST$/\1/p')"
-	age_h=$(( ($(date +%s) - $(date -r "$f" +%s)) / 3600 ))
+	now="$(date +%s)"; mtime="$(date -r "$f" +%s)"; age_h=$(( (now - mtime) / 3600 ))
+	# 最近一次应该跑完的 07:40（CST 固定 UTC+8）：早于它的结果就是定时自检漏跑了
+	cst=$(( (now + 8 * 3600) % 86400 ))
+	due=$(( now - cst + VERIFY_DUE_MIN * 60 ))
+	[ "$cst" -lt $(( (VERIFY_DUE_MIN + VERIFY_GRACE_MIN) * 60 )) ] && due=$(( due - 86400 ))
 	fails="$(grep -c '^FAIL | ' "$f")"
 	items="$(awk -F' [|] ' '$1 == "FAIL" { sub(/^[0-9]+ /, "", $2); if (!seen[$2]++) out = out (out ? "、" : "") $2 } END { print out }' "$f")"
 	summary="$(head -n 1 "$f" | sed -n 's/^总体 [A-Z]*（\(FAIL [0-9]* · PASS [0-9]* · SKIP [0-9]*\)）.*/\1/p')"
 	if [ -z "$summary" ]; then add WARN "部署自检" "结果文件看不懂：$f"
-	# 过期的结果只报 WARN：旧 FAIL 不能隔天再触发一次 FAIL 邮件
-	elif [ "$age_h" -ge "$VERIFY_MAX_AGE_H" ]; then
-		add WARN "部署自检" "上次结果是 $age_h 小时前，定时自检可能停了（那次 $fails 项 FAIL）"
+	# 漏跑本身就是 FAIL（项目名不变，当天去重照旧）；不拿旧结果当新的 FAIL 或「已恢复」
+	elif [ "$mtime" -lt "$due" ]; then
+		add FAIL "部署自检" "定时自检没按时跑：上次结果是 $age_h 小时前（那次 $fails 项 FAIL）"
 	elif [ "$fails" -gt 0 ]; then add FAIL "部署自检" "$fails 项 FAIL：$items（${when:-时间未知} 那次）"
 	else add OK "部署自检" "全部通过（${when:-时间未知}，${summary#FAIL 0 · }）"; fi
 	return 0

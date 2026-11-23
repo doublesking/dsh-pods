@@ -100,16 +100,26 @@ test('Ops check.sh reports a passing result as OK, and a missing or stale one as
   const f = path.join(dir, 'latest.txt')
   fs.writeFileSync(f, '总体 PASS（FAIL 0 · PASS 22 · SKIP 5）· 127.0.0.1:3083 · 2026-11-23 07:40 CST\nPASS | 1 基座服务 | dsh-personal active\n')
   assert.deepEqual(checkVerify(f), ['OK | 部署自检 | 全部通过（2026-11-23 07:40，PASS 22 · SKIP 5）'])
-  assert.deepEqual(checkVerify(f, 30), ['WARN | 部署自检 | 上次结果是 30 小时前，定时自检可能停了（那次 0 项 FAIL）'])
+  assert.deepEqual(checkVerify(f, 30), ['FAIL | 部署自检 | 定时自检没按时跑：上次结果是 30 小时前（那次 0 项 FAIL）'])
   assert.match(checkVerify(path.join(dir, 'missing.txt'))[0], /^WARN \| 部署自检 \| 没有结果/)
   fs.writeFileSync(f, 'garbage\n')
   assert.match(checkVerify(f)[0], /^WARN \| 部署自检 \| 结果文件看不懂/)
 })
 
-test('Ops check.sh does not re-raise FAIL from a stale result', () => {
+test('Ops check.sh reports a result from before the last 07:40 run as a missed run, not as the old FAIL', () => {
   const f = path.join(tmp(), 'latest.txt')
   fs.writeFileSync(f, '总体 FAIL（FAIL 1 · PASS 20 · SKIP 4）· 127.0.0.1:3083 · 2026-11-22 07:40 CST\nFAIL | 1 基座服务 | dsh-personal inactive\n')
-  assert.deepEqual(checkVerify(f, 27), ['WARN | 部署自检 | 上次结果是 27 小时前，定时自检可能停了（那次 1 项 FAIL）'])
+  assert.deepEqual(checkVerify(f, 24.5), ['FAIL | 部署自检 | 定时自检没按时跑：上次结果是 24 小时前（那次 1 项 FAIL）'])
+})
+
+test('an index the dsh user cannot read is a FAIL, not 0 lines', { skip: process.getuid?.() === 0 }, () => {
+  const root = tmp()
+  const index = path.join(root, 'home/work/memory/INDEX.md')
+  fs.mkdirSync(path.dirname(index), { recursive: true })
+  fs.writeFileSync(index, '# index\n')
+  fs.chmodSync(index, 0o000)
+  const r = verify(root, [], { UNIT_TESTS: '0' })
+  assert.match(r.stdout, /^FAIL \| 9 记忆索引 \| INDEX\.md 存在但 dsh 读不到$/m)
 })
 
 test('--save replaces a planted symlink instead of writing through it', () => {
