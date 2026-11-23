@@ -252,3 +252,8 @@ test("searchDocs matches the file name, not only the display label", () => {
 	assert.equal(searchDocs(docs, "2026-11-20").length, 1);
 	assert.equal(searchDocs([{ kind: "memory", path: "memory/decision-nas.md", label: "decision nas", text: "x" }], "decision-nas.md").length, 1);
 });
+
+test("searchDocs does not match the folder name", () => {
+	assert.equal(searchDocs([{ kind: "memory", path: "memory/decision-nas.md", label: "decision nas", text: "备份" }], "memory 备份").length, 0);
+	assert.equal(searchDocs([{ kind: "ledger", path: ".agent-log/2026-11-20.md", label: "11月20日", text: "备份" }], "agent-log").length, 0);
+});

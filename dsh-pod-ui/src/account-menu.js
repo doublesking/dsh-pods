@@ -253,7 +253,7 @@ export function searchDocs(docs, query) {
 	for (const doc of docs ?? []) {
 		if (typeof doc?.text !== "string") continue;
 		const lower = doc.text.toLowerCase();
-		const name = `${doc.label ?? ""}\n${doc.path ?? ""}`.toLowerCase();
+		const name = `${doc.label ?? ""}\n${String(doc.path ?? "").split("/").pop()}`.toLowerCase();
 		if (!terms.every((t) => lower.includes(t) || name.includes(t))) continue;
 		const count = terms.reduce((sum, t) => sum + countOf(lower, t), 0);
 		const snippets = [];
