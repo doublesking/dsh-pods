@@ -198,7 +198,7 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 | [`pod-ops/`](pod-ops/) | root 白名单执行器 `runner.py` 与 systemd 单元 |
 | [`fence/`](fence/) | auditd 围栏规则 |
 | [`modules/`](modules/) | 六个模块的 `AGENTS.md`、模板与脚本 |
-| [`deploy/`](deploy/) | 脱敏配置模板：全局准则、Cordis 补丁、systemd、浏览器、记忆骨架、`dsh-auth-gate` 补丁；`verify-e2e.sh` 只读自检脚本 |
+| [`deploy/`](deploy/) | 脱敏配置模板：全局准则、Cordis 补丁、systemd、journald、浏览器、记忆骨架、`dsh-auth-gate` 补丁；`verify-e2e.sh` 只读自检脚本 |
 | [`docs/`](docs/) | 架构与部署指南、演进脉络、评估与方案文档；`docs/images/` 是本 README 的截图 |
 
 ## 本地构建、测试与预览
@@ -237,7 +237,7 @@ cd dsh-pod-ui && python3 -m http.server 4173 --bind 127.0.0.1
 
 1. 装系统依赖（`bubblewrap`、`nftables`、`socat` 等），建 `dsh`（UID 1001）账号（浏览器容器用数字 UID 1002，不建账号），Node.js 装到 `/opt/node`。
 2. 全局安装 dsh，以 `dsh` 身份初始化 `~/work`，构建并安装 `dsh-pod-ui`、`dsh-email`，按 [`deploy/dsh/cordis.patch.yml.example`](deploy/dsh/cordis.patch.yml.example) 写 Cordis 补丁（权限 `0600`）。
-3. 装 [`deploy/systemd/`](deploy/systemd/) 里的服务单元和环境变量文件，dsh 只监听 `127.0.0.1:3083`，前面接反向代理。
+3. 装 [`deploy/systemd/`](deploy/systemd/) 里的服务单元和环境变量文件，dsh 只监听 `127.0.0.1:3083`，前面接反向代理；装 [`deploy/journald/`](deploy/journald/) 让 journal 跨重启保留。
 4. 按 [`deploy/browser/`](deploy/browser/) 部署 Pod 浏览器容器与出站围栏，配置 `bwrap` 里的 Playwright MCP。
 5. 放好全局准则、`charter.md`、记忆骨架和六个模块目录；装 `pod-ops`、审计围栏规则和健康探针。
 6. 需要公网登录时，按 [`deploy/dsh-auth-gate/README.md`](deploy/dsh-auth-gate/README.md) 离线安装打过补丁的登录插件（服务停着时装，不要对运行中的实例跑 `dsh plugin`）。

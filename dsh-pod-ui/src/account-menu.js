@@ -46,7 +46,7 @@ export function themeMenuItems({ skin }) {
 
 /**
  * 主菜单项：{ id, label, hint?, disabled?, submenu?, keepOpen? } 或 "sep"。gate 为 null 表示还在探测。
- * 「主题」「每日账本」「最近记忆」点开是子菜单；改密码在插件没装时置灰并说明原因；退出登录只在插件装了且已登录时出现。
+ * 「主题」「每日账本」「最近记忆」点开是子菜单；「搜索账本和记忆」打开搜索面板；改密码在插件没装时置灰并说明原因；退出登录只在插件装了且已登录时出现。
  */
 export function accountMenuItems({ skin, gate }) {
 	const checking = gate === null;
@@ -56,6 +56,7 @@ export function accountMenuItems({ skin, gate }) {
 		{ id: "theme", label: "主题", hint: SKIN_LABELS[normalizeSkin(skin)], submenu: true, keepOpen: true },
 		{ id: "ledger", label: "每日账本", hint: "最近 7 天，只读", submenu: true, keepOpen: true },
 		{ id: "memory", label: "最近记忆", hint: "长期记忆，只读", submenu: true, keepOpen: true },
+		{ id: "search", label: "搜索账本和记忆", hint: "按关键词查找" },
 		{ id: "settings", label: "设置", hint: "个人资料、模型、插件等" },
 		"sep",
 		{ id: "password", label: "修改密码", hint: passwordHint, disabled: !ready }
@@ -76,6 +77,12 @@ export function localDay(date) {
 }
 
 /** 账本目录列表 → 最近 limit 天，新的在前：{ path, label, hint }。 */
+/** 只留 now 往前 days 天内（含今天）的账本日；目录里的日期可能有缺口，按条数截不等于按天数截。 */
+export function ledgerWithinDays(days, now, span) {
+	const cutoff = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (span - 1)));
+	return (days ?? []).filter((day) => day.path.slice(LEDGER_FOLDER.length + 1, LEDGER_FOLDER.length + 11) >= cutoff);
+}
+
 export function pickLedgerDays(entries, now, limit = 7) {
 	const today = localDay(now);
 	const yesterday = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
@@ -134,10 +141,14 @@ function relativeDay(time, now) {
 
 /**
  * 「每日账本」「最近记忆」子菜单：返回 + 文件列表。state: { status: "loading" | "ok" | "error" | "no-router", files }。
- * 点文件打开只读查看。
+ * 点文件打开只读查看；「按关键词搜索」打开搜索面板，范围就是这个子菜单（账本搜最近 SEARCH_LEDGER_DAYS 天，不止菜单里的 7 天）。
  */
 export function fileMenuItems(kind, state) {
-	const items = [{ id: "back", label: "返回", keepOpen: true }, "sep"];
+	const items = [
+		{ id: "back", label: "返回", keepOpen: true },
+		{ id: "search", label: "按关键词搜索", hint: kind === "ledger" ? `最近 ${SEARCH_LEDGER_DAYS} 天` : "全部记忆" },
+		"sep"
+	];
 	const status = state?.status ?? "loading";
 	if (status === "ok" && state.files.length > 0) {
 		for (const file of state.files) items.push({ id: `open:${file.path}`, label: file.label, hint: file.hint, keepOpen: true });
@@ -189,12 +200,110 @@ export function readerNav(kind, files, path) {
 	const ledger = kind === "ledger";
 	const prev = (ledger ? list[index + 1] : list[index - 1]) ?? null;
 	const next = (ledger ? list[index - 1] : list[index + 1]) ?? null;
-	return {
-		position: ledger ? list.length - index : index + 1,
-		total: list.length,
-		prev,
-		next,
-		prevLabel: ledger ? "前一天" : "上一篇",
-		nextLabel: ledger ? "后一天" : "下一篇"
-	};
+	const [prevLabel, nextLabel] = ledger ? ["前一天", "后一天"] : kind === "search" ? ["上一条结果", "下一条结果"] : ["上一篇", "下一篇"];
+	return { position: ledger ? list.length - index : index + 1, total: list.length, prev, next, prevLabel, nextLabel };
+}
+
+/** 搜索范围：all = 账本和记忆都搜。 */
+export const SEARCH_SCOPES = [
+	{ id: "all", label: "全部" },
+	{ id: "ledger", label: "账本" },
+	{ id: "memory", label: "记忆" }
+];
+export const SEARCH_LEDGER_DAYS = 90;
+const SNIPPET_MAX = 3;
+const SNIPPET_CHARS = 90;
+
+export function normalizeScope(value) {
+	return value === "ledger" || value === "memory" ? value : "all";
+}
+
+/** 关键词：按空白拆开、转小写、去重；多个词要同时出现（AND）。 */
+export function searchTerms(query) {
+	if (typeof query !== "string") return [];
+	return [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))];
+}
+
+function countOf(lower, term) {
+	let count = 0;
+	for (let at = lower.indexOf(term); at >= 0; at = lower.indexOf(term, at + term.length)) count += 1;
+	return count;
+}
+
+/** 去掉行首的 markdown 记号和反引号，长行截到第一个关键词附近。 */
+function snippetOf(line, terms) {
+	const clean = line.replace(/^[\s#>*+-]+/, "").replace(/^\[[ xX]\]\s*/, "").replace(/`/g, "").trim();
+	const chars = [...clean];
+	if (chars.length <= SNIPPET_CHARS) return clean;
+	const lower = clean.toLowerCase();
+	const first = Math.min(...terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0));
+	const firstChar = Number.isFinite(first) ? [...clean.slice(0, first)].length : 0;
+	const start = Math.max(0, Math.min(firstChar - 20, chars.length - SNIPPET_CHARS));
+	return `${start > 0 ? "…" : ""}${chars.slice(start, start + SNIPPET_CHARS).join("")}${start + SNIPPET_CHARS < chars.length ? "…" : ""}`;
+}
+
+/**
+ * 在已读到的文档里找关键词。docs: [{ kind, path, label, hint?, text }]，按传入顺序返回命中的：
+ * { kind, path, label, hint, count, snippets }。每个词都要在正文或名字里出现；snippets 是最多 3 行含关键词的正文。
+ */
+export function searchDocs(docs, query) {
+	const terms = searchTerms(query);
+	if (terms.length === 0) return [];
+	const hits = [];
+	for (const doc of docs ?? []) {
+		if (typeof doc?.text !== "string") continue;
+		const lower = doc.text.toLowerCase();
+		const name = `${doc.label ?? ""}\n${String(doc.path ?? "").split("/").pop()}`.toLowerCase();
+		if (!terms.every((t) => lower.includes(t) || name.includes(t))) continue;
+		const count = terms.reduce((sum, t) => sum + countOf(lower, t), 0);
+		const snippets = [];
+		for (const line of doc.text.split("\n")) {
+			if (snippets.length >= SNIPPET_MAX) break;
+			const lowerLine = line.toLowerCase();
+			if (terms.some((t) => lowerLine.includes(t))) {
+				const snippet = snippetOf(line, terms);
+				if (snippet !== "") snippets.push(snippet);
+			}
+		}
+		hits.push({ kind: doc.kind, path: doc.path, label: doc.label, hint: doc.hint, count, snippets });
+	}
+	return hits;
+}
+
+/** 把一行文字切成 [{ text, hit }]，hit 段是关键词（不分大小写），用来加高亮。 */
+export function highlightParts(text, terms) {
+	const source = String(text ?? "");
+	const words = (terms ?? []).filter(Boolean);
+	const lower = source.toLowerCase();
+	if (words.length === 0 || lower.length !== source.length) return source === "" ? [] : [{ text: source, hit: false }];
+	const parts = [];
+	let plain = 0;
+	let at = 0;
+	while (at < source.length) {
+		const term = words.filter((t) => lower.startsWith(t, at)).sort((a, b) => b.length - a.length)[0];
+		if (term === undefined) {
+			at += 1;
+			continue;
+		}
+		if (at > plain) parts.push({ text: source.slice(plain, at), hit: false });
+		parts.push({ text: source.slice(at, at + term.length), hit: true });
+		at += term.length;
+		plain = at;
+	}
+	if (plain < source.length) parts.push({ text: source.slice(plain), hit: false });
+	return parts;
+}
+
+/** 搜索面板顶上的一行：读取进度、命中数。 */
+export function searchSummary({ status, scope, query, hits }) {
+	const scopeLabel = normalizeScope(scope) === "ledger" ? `最近 ${SEARCH_LEDGER_DAYS} 天账本` : normalizeScope(scope) === "memory" ? "全部记忆" : `最近 ${SEARCH_LEDGER_DAYS} 天账本和全部记忆`;
+	if (status === "no-router") return "主会话还没加载";
+	if (status === "error") return "读取失败，稍后再试";
+	if (status === "loading") return `正在读取${scopeLabel}…`;
+	if (searchTerms(query).length === 0) return `在${scopeLabel}里搜索，多个词用空格隔开`;
+	const list = hits ?? [];
+	if (list.length === 0) return "没有找到";
+	const ledger = list.filter((hit) => hit.kind === "ledger").length;
+	const memory = list.length - ledger;
+	return [ledger > 0 ? `账本 ${ledger} 天` : "", memory > 0 ? `记忆 ${memory} 条` : ""].filter(Boolean).join(" · ");
 }

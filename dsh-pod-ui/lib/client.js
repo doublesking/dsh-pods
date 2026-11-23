@@ -823,7 +823,7 @@ function themeMenuItems({ skin }) {
 
 /**
  * 主菜单项：{ id, label, hint?, disabled?, submenu?, keepOpen? } 或 "sep"。gate 为 null 表示还在探测。
- * 「主题」「每日账本」「最近记忆」点开是子菜单；改密码在插件没装时置灰并说明原因；退出登录只在插件装了且已登录时出现。
+ * 「主题」「每日账本」「最近记忆」点开是子菜单；「搜索账本和记忆」打开搜索面板；改密码在插件没装时置灰并说明原因；退出登录只在插件装了且已登录时出现。
  */
 function accountMenuItems({ skin, gate }) {
 	const checking = gate === null;
@@ -833,6 +833,7 @@ function accountMenuItems({ skin, gate }) {
 		{ id: "theme", label: "主题", hint: SKIN_LABELS[normalizeSkin(skin)], submenu: true, keepOpen: true },
 		{ id: "ledger", label: "每日账本", hint: "最近 7 天，只读", submenu: true, keepOpen: true },
 		{ id: "memory", label: "最近记忆", hint: "长期记忆，只读", submenu: true, keepOpen: true },
+		{ id: "search", label: "搜索账本和记忆", hint: "按关键词查找" },
 		{ id: "settings", label: "设置", hint: "个人资料、模型、插件等" },
 		"sep",
 		{ id: "password", label: "修改密码", hint: passwordHint, disabled: !ready }
@@ -853,6 +854,12 @@ function localDay(date) {
 }
 
 /** 账本目录列表 → 最近 limit 天，新的在前：{ path, label, hint }。 */
+/** 只留 now 往前 days 天内（含今天）的账本日；目录里的日期可能有缺口，按条数截不等于按天数截。 */
+function ledgerWithinDays(days, now, span) {
+	const cutoff = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (span - 1)));
+	return (days ?? []).filter((day) => day.path.slice(LEDGER_FOLDER.length + 1, LEDGER_FOLDER.length + 11) >= cutoff);
+}
+
 function pickLedgerDays(entries, now, limit = 7) {
 	const today = localDay(now);
 	const yesterday = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
@@ -911,10 +918,14 @@ function relativeDay(time, now) {
 
 /**
  * 「每日账本」「最近记忆」子菜单：返回 + 文件列表。state: { status: "loading" | "ok" | "error" | "no-router", files }。
- * 点文件打开只读查看。
+ * 点文件打开只读查看；「按关键词搜索」打开搜索面板，范围就是这个子菜单（账本搜最近 SEARCH_LEDGER_DAYS 天，不止菜单里的 7 天）。
  */
 function fileMenuItems(kind, state) {
-	const items = [{ id: "back", label: "返回", keepOpen: true }, "sep"];
+	const items = [
+		{ id: "back", label: "返回", keepOpen: true },
+		{ id: "search", label: "按关键词搜索", hint: kind === "ledger" ? `最近 ${SEARCH_LEDGER_DAYS} 天` : "全部记忆" },
+		"sep"
+	];
 	const status = state?.status ?? "loading";
 	if (status === "ok" && state.files.length > 0) {
 		for (const file of state.files) items.push({ id: `open:${file.path}`, label: file.label, hint: file.hint, keepOpen: true });
@@ -966,14 +977,112 @@ function readerNav(kind, files, path) {
 	const ledger = kind === "ledger";
 	const prev = (ledger ? list[index + 1] : list[index - 1]) ?? null;
 	const next = (ledger ? list[index - 1] : list[index + 1]) ?? null;
-	return {
-		position: ledger ? list.length - index : index + 1,
-		total: list.length,
-		prev,
-		next,
-		prevLabel: ledger ? "前一天" : "上一篇",
-		nextLabel: ledger ? "后一天" : "下一篇"
-	};
+	const [prevLabel, nextLabel] = ledger ? ["前一天", "后一天"] : kind === "search" ? ["上一条结果", "下一条结果"] : ["上一篇", "下一篇"];
+	return { position: ledger ? list.length - index : index + 1, total: list.length, prev, next, prevLabel, nextLabel };
+}
+
+/** 搜索范围：all = 账本和记忆都搜。 */
+const SEARCH_SCOPES = [
+	{ id: "all", label: "全部" },
+	{ id: "ledger", label: "账本" },
+	{ id: "memory", label: "记忆" }
+];
+const SEARCH_LEDGER_DAYS = 90;
+const SNIPPET_MAX = 3;
+const SNIPPET_CHARS = 90;
+
+function normalizeScope(value) {
+	return value === "ledger" || value === "memory" ? value : "all";
+}
+
+/** 关键词：按空白拆开、转小写、去重；多个词要同时出现（AND）。 */
+function searchTerms(query) {
+	if (typeof query !== "string") return [];
+	return [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))];
+}
+
+function countOf(lower, term) {
+	let count = 0;
+	for (let at = lower.indexOf(term); at >= 0; at = lower.indexOf(term, at + term.length)) count += 1;
+	return count;
+}
+
+/** 去掉行首的 markdown 记号和反引号，长行截到第一个关键词附近。 */
+function snippetOf(line, terms) {
+	const clean = line.replace(/^[\s#>*+-]+/, "").replace(/^\[[ xX]\]\s*/, "").replace(/`/g, "").trim();
+	const chars = [...clean];
+	if (chars.length <= SNIPPET_CHARS) return clean;
+	const lower = clean.toLowerCase();
+	const first = Math.min(...terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0));
+	const firstChar = Number.isFinite(first) ? [...clean.slice(0, first)].length : 0;
+	const start = Math.max(0, Math.min(firstChar - 20, chars.length - SNIPPET_CHARS));
+	return `${start > 0 ? "…" : ""}${chars.slice(start, start + SNIPPET_CHARS).join("")}${start + SNIPPET_CHARS < chars.length ? "…" : ""}`;
+}
+
+/**
+ * 在已读到的文档里找关键词。docs: [{ kind, path, label, hint?, text }]，按传入顺序返回命中的：
+ * { kind, path, label, hint, count, snippets }。每个词都要在正文或名字里出现；snippets 是最多 3 行含关键词的正文。
+ */
+function searchDocs(docs, query) {
+	const terms = searchTerms(query);
+	if (terms.length === 0) return [];
+	const hits = [];
+	for (const doc of docs ?? []) {
+		if (typeof doc?.text !== "string") continue;
+		const lower = doc.text.toLowerCase();
+		const name = `${doc.label ?? ""}\n${String(doc.path ?? "").split("/").pop()}`.toLowerCase();
+		if (!terms.every((t) => lower.includes(t) || name.includes(t))) continue;
+		const count = terms.reduce((sum, t) => sum + countOf(lower, t), 0);
+		const snippets = [];
+		for (const line of doc.text.split("\n")) {
+			if (snippets.length >= SNIPPET_MAX) break;
+			const lowerLine = line.toLowerCase();
+			if (terms.some((t) => lowerLine.includes(t))) {
+				const snippet = snippetOf(line, terms);
+				if (snippet !== "") snippets.push(snippet);
+			}
+		}
+		hits.push({ kind: doc.kind, path: doc.path, label: doc.label, hint: doc.hint, count, snippets });
+	}
+	return hits;
+}
+
+/** 把一行文字切成 [{ text, hit }]，hit 段是关键词（不分大小写），用来加高亮。 */
+function highlightParts(text, terms) {
+	const source = String(text ?? "");
+	const words = (terms ?? []).filter(Boolean);
+	const lower = source.toLowerCase();
+	if (words.length === 0 || lower.length !== source.length) return source === "" ? [] : [{ text: source, hit: false }];
+	const parts = [];
+	let plain = 0;
+	let at = 0;
+	while (at < source.length) {
+		const term = words.filter((t) => lower.startsWith(t, at)).sort((a, b) => b.length - a.length)[0];
+		if (term === undefined) {
+			at += 1;
+			continue;
+		}
+		if (at > plain) parts.push({ text: source.slice(plain, at), hit: false });
+		parts.push({ text: source.slice(at, at + term.length), hit: true });
+		at += term.length;
+		plain = at;
+	}
+	if (plain < source.length) parts.push({ text: source.slice(plain), hit: false });
+	return parts;
+}
+
+/** 搜索面板顶上的一行：读取进度、命中数。 */
+function searchSummary({ status, scope, query, hits }) {
+	const scopeLabel = normalizeScope(scope) === "ledger" ? `最近 ${SEARCH_LEDGER_DAYS} 天账本` : normalizeScope(scope) === "memory" ? "全部记忆" : `最近 ${SEARCH_LEDGER_DAYS} 天账本和全部记忆`;
+	if (status === "no-router") return "主会话还没加载";
+	if (status === "error") return "读取失败，稍后再试";
+	if (status === "loading") return `正在读取${scopeLabel}…`;
+	if (searchTerms(query).length === 0) return `在${scopeLabel}里搜索，多个词用空格隔开`;
+	const list = hits ?? [];
+	if (list.length === 0) return "没有找到";
+	const ledger = list.filter((hit) => hit.kind === "ledger").length;
+	const memory = list.length - ledger;
+	return [ledger > 0 ? `账本 ${ledger} 天` : "", memory > 0 ? `记忆 ${memory} 条` : ""].filter(Boolean).join(" · ");
 }
 
 // 账本 / 记忆阅读页用的极简 Markdown 解析：只产出数据结构，由 React 当文本渲染，原文里的 HTML 和脚本一律当普通字符显示，从不执行。
@@ -2274,6 +2383,36 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-reader-nav { backgroun
 html[data-cc-skin="classic"] .cc-md code, html[data-cc-skin="classic"] .cc-md pre { background: #f3f4f6; }
 html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-md code, html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-md pre { background: rgba(255, 255, 255, .07); }
 .cc-reader-note { margin: 0; padding: 18px; font-size: 13px; opacity: .65; }
+/* 搜索账本和记忆：沿用阅读页卡片，头部换成搜索框 + 范围切换 */
+.cc-find header { grid-template-columns: minmax(0, 1fr) auto auto; padding: 10px 10px 10px 12px; }
+.cc-find .cc-find-input { grid-row: 1; grid-column: 1; margin: 0; height: 36px; }
+.cc-find-scopes { grid-row: 1; grid-column: 2; display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(47, 107, 255, .06); border: .5px solid rgba(47, 107, 255, .14); }
+.cc-find-scopes button { padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; opacity: .7; cursor: pointer; transition: background .15s, opacity .15s; }
+.cc-find-scopes button:hover { opacity: 1; }
+.cc-find-scopes button[aria-checked="true"] { opacity: 1; background: rgba(255, 255, 255, .9); box-shadow: 0 2px 8px -4px rgba(47, 107, 255, .35); color: var(--cc-accent, #2F6BFF); font-weight: 600; }
+.cc-find-scopes button:focus-visible { outline: 2px solid #4d6bfe; outline-offset: 1px; }
+.cc-find .cc-reader-close { grid-row: 1; }
+.cc-find-sum { margin: 0; padding: 10px 18px 4px; font-size: 12px; opacity: .6; }
+.cc-find-list { list-style: none; margin: 0; padding: 4px 8px 12px; }
+.cc-find-hit { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .15s; }
+.cc-find-hit:hover, .cc-find-hit:focus-visible { background: var(--dsw-alias-interactive-bg-hover, #eef1fb); outline: none; }
+.cc-find-hit b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-find-hit small { font-size: 11px; opacity: .55; white-space: nowrap; }
+.cc-find-hit p { grid-column: 2 / 4; margin: 3px 0 0; font-size: 12px; line-height: 1.5; opacity: .78; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-find-tag { padding: 1px 6px; border-radius: 6px; font-size: 10.5px; background: rgba(47, 107, 255, .1); color: var(--cc-accent, #2F6BFF); }
+.cc-find-tag[data-kind="memory"] { background: rgba(124, 92, 255, .12); color: #7c5cff; }
+.cc-find mark { padding: 0 1px; border-radius: 3px; background: rgba(255, 196, 0, .38); color: inherit; }
+::highlight(cc-find) { background: rgba(255, 196, 0, .42); color: inherit; }
+[data-ds-dark-theme] .cc-find-scopes { background: rgba(129, 148, 255, .1); border-color: rgba(129, 148, 255, .22); }
+[data-ds-dark-theme] .cc-find-scopes button[aria-checked="true"] { background: rgba(255, 255, 255, .12); box-shadow: none; color: #a9b8ff; }
+[data-ds-dark-theme] .cc-find-tag { background: rgba(129, 148, 255, .16); color: #a9b8ff; }
+[data-ds-dark-theme] .cc-find-tag[data-kind="memory"] { background: rgba(176, 150, 255, .16); color: #c3b2ff; }
+[data-ds-dark-theme] .cc-find mark { background: rgba(255, 196, 0, .3); }
+html[data-cc-skin="classic"] .cc-find-scopes { background: #2631480a; border-color: #0000001a; }
+html[data-cc-skin="classic"] .cc-find-scopes button[aria-checked="true"] { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes button[aria-checked="true"] { background: rgba(255, 255, 255, .12); }
+@media (max-width: 560px) { .cc-find header { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; } .cc-find-scopes { grid-row: 2; grid-column: 1 / 3; justify-self: start; } .cc-find .cc-reader-close { grid-column: 2; } }
 /* 设置 →「个人资料」 */
 .cc-profile { display: grid; gap: 16px; max-width: 420px; font-size: 13px; }
 .cc-profile-card { display: flex; align-items: center; gap: 10px; }
@@ -3855,6 +3994,34 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			useEffect(() => {
 				if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
 			}, [doc?.path]);
+			// 从搜索结果打开时，用 CSS Custom Highlight 标出关键词（不改渲染出来的 DOM），并滚到第一处
+			const termsKey = (doc?.terms ?? []).join("\n");
+			useEffect(() => {
+				const registry = globalThis.CSS?.highlights;
+				const root = bodyRef.current;
+				const terms = termsKey === "" ? [] : termsKey.split("\n");
+				if (registry === undefined || typeof Highlight !== "function" || root === null || terms.length === 0 || typeof doc?.text !== "string") return void 0;
+				const ranges = [];
+				const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+				for (let node = walker.nextNode(); node !== null && ranges.length < 500; node = walker.nextNode()) {
+					const lower = node.data.toLowerCase();
+					if (lower.length !== node.data.length) continue;
+					for (const term of terms) {
+						for (let at = lower.indexOf(term); at >= 0; at = lower.indexOf(term, at + term.length)) {
+							const range = new Range();
+							range.setStart(node, at);
+							range.setEnd(node, at + term.length);
+							ranges.push(range);
+						}
+					}
+				}
+				if (ranges.length === 0) return void 0;
+				ranges.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+				registry.set("cc-find", new Highlight(...ranges));
+				const top = ranges[0].getBoundingClientRect().top - root.getBoundingClientRect().top;
+				if (top > root.clientHeight * 0.6) root.scrollTop += top - root.clientHeight / 3;
+				return () => registry.delete("cc-find");
+			}, [doc?.path, doc?.text, termsKey]);
 			useEffect(() => {
 				if (doc === null) return void 0;
 				const onKey = (event) => {
@@ -3900,6 +4067,113 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			}
 		}
 
+		// ---- 头像菜单的「搜索账本和记忆」：把最近 SEARCH_LEDGER_DAYS 天账本和全部记忆读到浏览器里，在本地按关键词过滤 ----
+		const CORPUS_CACHE_MS = 60000;
+		const CORPUS_READS = 6;
+		let corpusCache = null; // { at, sessionId, docs: [{ kind, path, label, hint, text }] }
+
+		async function readAll(files, sessionId, list, kind, signal) {
+			const docs = new Array(list.length).fill(null);
+			let next = 0;
+			const worker = async () => {
+				while (next < list.length && !signal.aborted) {
+					const index = next++;
+					const file = list[index];
+					try {
+						docs[index] = { kind, path: file.path, label: file.label, hint: file.hint, text: unwrap(await files.read(sessionId, file.path, {}, signal), `读 ${file.path}`).text ?? "" };
+					} catch (error) {
+						if (!signal.aborted) console.error(`pod-ui: 读 ${file.path} 失败`, error);
+					}
+				}
+			};
+			await Promise.all(Array.from({ length: Math.min(CORPUS_READS, list.length) }, worker));
+			return docs.filter((doc) => doc !== null);
+		}
+
+		/** 账本新的在前，记忆按修改时间新的在前；记忆索引只是目录，不参与搜索。一分钟内重复打开用缓存。 */
+		async function loadCorpus(files, sessionId, signal) {
+			if (corpusCache !== null && corpusCache.sessionId === sessionId && Date.now() - corpusCache.at < CORPUS_CACHE_MS) return corpusCache.docs;
+			const now = new Date();
+			const [ledgerEntries, memoryEntries] = await Promise.all([listFolder(files, sessionId, LEDGER_FOLDER), listFolder(files, sessionId, MEMORY_FOLDER)]);
+			const days = ledgerWithinDays(pickLedgerDays(ledgerEntries, now, SEARCH_LEDGER_DAYS), now, SEARCH_LEDGER_DAYS);
+			const memories = pickRecentMemories(memoryEntries, now, Infinity).filter((file) => file.path !== `${MEMORY_FOLDER}/INDEX.md`);
+			const [ledgerDocs, memoryDocs] = await Promise.all([readAll(files, sessionId, days, "ledger", signal), readAll(files, sessionId, memories, "memory", signal)]);
+			if (signal.aborted) throw new DOMException("aborted", "AbortError");
+			corpusCache = { at: Date.now(), sessionId, docs: [...ledgerDocs, ...memoryDocs] };
+			return corpusCache.docs;
+		}
+
+		const FIND_ICON = h("svg", { width: 15, height: 15, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", "aria-hidden": true },
+			h("circle", { cx: 8.5, cy: 8.5, r: 5.5 }), h("path", { d: "M12.6 12.6 17 17" }));
+
+		function Marked({ text, terms }) {
+			return highlightParts(text, terms).map((part, index) => part.hit ? h("mark", { key: index }, part.text) : part.text);
+		}
+
+		/** 搜索面板：和阅读页同一张磨砂卡片；输入即过滤，点结果在阅读页打开，‹ › 在结果之间切换。Esc 或点外面关闭。 */
+		function DocFinder({ finder, corpus, onChange, onPick, onClose }) {
+			const inputRef = useRef(null);
+			const scope = normalizeScope(finder?.scope);
+			const query = finder?.query ?? "";
+			const terms = useMemo(() => searchTerms(query), [query]);
+			const hits = useMemo(() => {
+				if (corpus.status !== "ok") return [];
+				return searchDocs(scope === "all" ? corpus.docs : corpus.docs.filter((doc) => doc.kind === scope), query);
+			}, [corpus, scope, query]);
+			const open = finder !== null && finder.open;
+			useEffect(() => {
+				if (open) inputRef.current?.focus();
+			}, [open]);
+			useEffect(() => {
+				if (!open) return void 0;
+				const onKey = (event) => {
+					if (event.key === "Escape" && !event.isComposing) onClose();
+				};
+				document.addEventListener("keydown", onKey, true);
+				return () => document.removeEventListener("keydown", onKey, true);
+			}, [open, onClose]);
+			if (!open) return null;
+			const summary = searchSummary({ status: corpus.status, scope, query, hits });
+			const hitRow = (hit) => h("li", { key: hit.path },
+				h("button", { type: "button", className: "cc-find-hit", onClick: () => onPick(hit, hits, terms) },
+					h("span", { className: "cc-find-tag", "data-kind": hit.kind }, hit.kind === "ledger" ? "账本" : "记忆"),
+					h("b", null, h(Marked, { text: hit.label, terms })),
+					h("small", null, [hit.hint, `${hit.count} 处`].filter(Boolean).join(" · ")),
+					hit.snippets.map((line, index) => h("p", { key: index }, h(Marked, { text: line, terms })))));
+			return ReactDOM.createPortal(h("div", { className: "cc-reader-mask", onPointerDown: (event) => {
+				if (event.target === event.currentTarget) onClose();
+			} },
+				h("section", { className: "cc-reader cc-find", role: "dialog", "aria-modal": true, "aria-label": "搜索账本和记忆" },
+					h("header", null,
+						h("label", { className: "cc-search cc-find-input" }, FIND_ICON,
+							h("input", {
+								ref: inputRef,
+								type: "search",
+								value: query,
+								placeholder: "搜索账本和记忆",
+								"aria-label": "关键词",
+								onChange: (event) => onChange({ query: event.target.value }),
+								onKeyDown: (event) => {
+									if (event.key === "Enter" && !event.nativeEvent.isComposing && hits.length > 0) onPick(hits[0], hits, terms);
+								}
+							})),
+						h("div", { className: "cc-find-scopes", role: "radiogroup", "aria-label": "范围" },
+							SEARCH_SCOPES.map((item) => h("button", {
+								key: item.id,
+								type: "button",
+								role: "radio",
+								"aria-checked": item.id === scope,
+								onClick: () => {
+									onChange({ scope: item.id });
+									inputRef.current?.focus();
+								}
+							}, item.label))),
+						h("button", { type: "button", className: "cc-icon-btn cc-reader-close", "aria-label": "关闭", title: "关闭", onClick: onClose }, "×")),
+					h("div", { className: "cc-reader-body" },
+						h("p", { className: "cc-find-sum", "aria-live": "polite" }, summary),
+						hits.length > 0 ? h("ul", { className: "cc-find-list" }, hits.map(hitRow)) : null))), document.body);
+		}
+
 		function SideFoot({ wide, theme, subscribeTheme, openSettings, files, useSessions }) {
 			const scheme = useSyncExternalStore(subscribeTheme, () => theme.getTheme().active.colorScheme);
 			const skin = useSyncExternalStore(skinStore.subscribe, skinStore.get);
@@ -3911,6 +4185,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const [gate, setGate] = useState(null);
 			const [listing, setListing] = useState(null);
 			const [doc, setDoc] = useState(null);
+			const [finder, setFinder] = useState(null); // { open, scope, query }；关掉阅读页后回到同一次搜索
+			const [corpus, setCorpus] = useState({ status: "loading", docs: [] });
+			const finderOpen = finder?.open === true;
 			const probe = (onGate) => {
 				let open = true;
 				const controller = new AbortController();
@@ -3952,6 +4229,26 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					open = false;
 				};
 			}, [menuView, routerId, files]);
+			useEffect(() => {
+				if (!finderOpen) return void 0;
+				const sessionId = routerId ?? knownRouterId;
+				if (sessionId === null || files === undefined) {
+					setCorpus({ status: "no-router", docs: [] });
+					return void 0;
+				}
+				const controller = new AbortController();
+				setCorpus((current) => current.status === "ok" ? current : { status: "loading", docs: [] });
+				loadCorpus(files, sessionId, controller.signal).then((docs) => {
+					if (!controller.signal.aborted) setCorpus((current) => current.status === "ok" && current.docs === docs ? current : { status: "ok", docs });
+				}, (error) => {
+					if (controller.signal.aborted) return;
+					console.error("pod-ui: 读账本和记忆失败", error);
+					setCorpus({ status: "error", docs: [] });
+				});
+				return () => controller.abort();
+			}, [finderOpen, routerId, files]);
+			const closeFinder = useCallback(() => setFinder((current) => current === null ? null : { ...current, open: false, query: "" }), []);
+			const changeFinder = useCallback((patch) => setFinder((current) => current === null ? current : { ...current, ...patch }), []);
 			if (wide === false) return null;
 			const owner = ownerIdentity(profileName, gate);
 			const dark = scheme === "dark";
@@ -3977,7 +4274,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const openDoc = (file) => {
 				const sessionId = routerId ?? knownRouterId;
 				setMenuAnchor(null);
-				setDoc((current) => ({ kind: file.kind ?? current?.kind, files: file.files ?? current?.files ?? [], title: file.label, path: file.path, text: null, error: false }));
+				setDoc((current) => ({ kind: file.kind ?? current?.kind, files: file.files ?? current?.files ?? [], terms: file.terms ?? current?.terms ?? [], title: file.label, path: file.path, text: null, error: false }));
 				files.read(sessionId, file.path, {}).then((result) => {
 					const page = unwrap(result, `读 ${file.path}`);
 					setDoc((current) => current?.path === file.path ? { ...current, text: page.text } : current);
@@ -3990,6 +4287,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				theme: () => setMenuView("theme"),
 				ledger: () => setMenuView("ledger"),
 				memory: () => setMenuView("memory"),
+				search: () => {
+					setMenuAnchor(null);
+					setFinder({ open: true, scope: menuView === "ledger" || menuView === "memory" ? menuView : "all", query: "" });
+				},
 				back: () => setMenuView("main"),
 				settings: () => openSettings?.(),
 				password: () => openSettingsSection(openSettings, GATE_ACCOUNT_SECTION),
@@ -4025,7 +4326,24 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					h("span", { className: "cc-me-name" }, owner.name)),
 				h("button", { ref: themeBtnRef, type: "button", className: "cc-icon-btn", "aria-label": label, title: label, onClick: () => toggleTheme(themeBtnRef.current) }, dark ? MOON_ICON : SUN_ICON),
 				h(PopMenu, { anchor: menuAnchor, onClose: () => setMenuAnchor(null), items, placement: "up", className: "cc-menu-compact" }),
-				h(ReadOnlyReader, { doc, onClose: () => setDoc(null), onOpen: openDoc }));
+				h(DocFinder, {
+					finder,
+					corpus,
+					onChange: changeFinder,
+					onClose: closeFinder,
+					onPick: (hit, hits, terms) => {
+						setFinder((current) => current === null ? null : { ...current, open: false });
+						openDoc({ path: hit.path, label: hit.label, kind: "search", files: hits.map(({ path, label, hint }) => ({ path, label, hint })), terms });
+					}
+				}),
+				h(ReadOnlyReader, {
+					doc,
+					onClose: () => {
+						if (doc?.kind === "search") setFinder((current) => current === null ? null : { ...current, open: true });
+						setDoc(null);
+					},
+					onOpen: openDoc
+				}));
 		}
 
 		/** 设置 →「个人资料」：改左下角显示的名字（只存本机，不碰登录账号）。 */

@@ -218,6 +218,17 @@ WantedBy=multi-user.target
 systemctl daemon-reload && systemctl enable --now dsh-personal.service
 ```
 
+让 systemd journal 跨重启保留。很多云镜像的 journal 默认只在内存里（没有 `/var/log/journal`），整机一重启，之前的记录全丢，事后查不了为什么重启。装上 [`deploy/journald/50-dsh-persistent.conf`](../deploy/journald/50-dsh-persistent.conf)（上限 1G、至少给根分区留 2G、最多留 3 个月）：
+
+```bash
+install -D -m 0644 -o root -g root deploy/journald/50-dsh-persistent.conf /etc/systemd/journald.conf.d/50-dsh-persistent.conf
+systemctl restart systemd-journald   # 只重启日志守护进程，dsh-personal 不受影响
+journalctl --flush                   # 把本次开机还在内存里的记录搬到 /var/log/journal（目录自动建），之后直接写盘
+journalctl --disk-usage && journalctl --list-boots | tail -n 3
+```
+
+之后查上一次开机：`journalctl -b -1 -e`（全部）、`journalctl -b -1 -u dsh-personal`（单个服务）、`journalctl -b -1 -k`（内核）。
+
 ### Step 4: 隔离 Pod 浏览器与 MCP 沙箱搭建
 
 #### 4.1 网络围栏定义 (`/etc/nftables/pod-browser-fence.nft`)
@@ -380,7 +391,7 @@ curl -sf -X POST http://127.0.0.1:3083/api/session/modelCatalog \
 
 | 序号 | 检查项 | 验证命令或测试方法 | 预期结果 |
 | --- | --- | --- | --- |
-| 1 | DSH 基座运行状态 | `systemctl is-active dsh-personal && ss -tlnp \| grep 3083` | 输出 `active` 且仅监听 `127.0.0.1:3083` |
+| 1 | DSH 基座运行状态 | `systemctl is-active dsh-personal && ss -tlnp \| grep 3083` 及 `ls -d /var/log/journal` | 输出 `active` 且仅监听 `127.0.0.1:3083`；journal 写在 `/var/log/journal`，重启不丢 |
 | 2 | 插件语法校验 | `node --check /home/dsh/plugins/dsh-pod-ui/lib/client.js` | 退出码为 `0`，版本号为 `1.0.1` |
 | 3 | UI 单元测试 | `node --test /home/dsh/plugins/dsh-pod-ui/tests/theme-pour.test.mjs` | 全部测试用例通过（5/5 passed） |
 | 4 | Web UI 与 Glow 主题 | 浏览器访问 `https://<PUBLIC_DOMAIN>/` | 正确显示亮蓝品牌标及侧栏，深浅色切换流畅 |
