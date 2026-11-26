@@ -133,7 +133,7 @@
 
 **落地方式（定时错峰 + 配额约定）**：
 - 梳理所有定时任务（`Ops` 巡检、`Radar` 推送、每晚 23:00 复盘、`pod-history.timer`），统一错峰至少 15 分钟，避免同一整点同时拉起多个重任务。
-  - **✅ 已落地（仓库）**：错峰表 [`deploy/schedule.md`](../deploy/schedule.md)，规则写进 `deploy/dsh/AGENTS.md`「并发」，`deploy/test/schedule-stagger.test.mjs` 校验。线上核对（11-23）：23:00 附近只有复盘一个任务（`pod-history` 在 23:45），真正同分钟撞车的是 09:00 的 Todo 每日回顾与 Radar 推送，Radar 改到 09:15；08:00 的系统任务合计约 25 秒，巡检不挪。复盘两晚压缩来自主会话上下文过长，不是任务撞车，错峰解决不了，仍靠 L-6「复盘移到专用新会话」。
+  - **✅ 已落地（仓库）**：错峰表 [`deploy/schedule.md`](../deploy/schedule.md)，规则写进 `deploy/dsh/AGENTS.md`「并发」，`deploy/test/schedule-stagger.test.mjs` 校验。线上核对（11-23）：23:00 附近只有复盘一个任务（`pod-history` 在 23:45），真正同分钟撞车的是 09:00 的 Todo 每日回顾与 Radar 推送，Radar 改到 08:45（错峰表先排 09:15，Doubles 定为 08:45）；08:00 的系统任务合计约 25 秒，巡检不挪。复盘两晚压缩来自主会话上下文过长，不是任务撞车，错峰解决不了，仍靠 L-6「复盘移到专用新会话」。
 - 配额约定（**需核实 `subagent.maxActiveSubagents` 的作用范围后再写入**）：拟在 `deploy/dsh/AGENTS.md`「并发」章节约定后台定时任务（巡检、复盘、批量整理）同时最多占用 2 个 Worker 名额与 1 个 CPU 密集槽位，为前台对话预留 ≥4 个。[`charter.md`](../deploy/dsh/charter.md) 写的是 6 个名额「整棵树共用」；如果它按单个会话的派发树计算而非全局计算，这条约定在不同会话之间无法执行，应改为只保留错峰。
 
 > `pod-muse-nudge` 无需另加「前台活跃让路」：它投递任务提醒和回程提醒时已使用 `mode: 'queue'`（排队到当前轮结束后，不打断当前对话），已由 queue 投递覆盖。
