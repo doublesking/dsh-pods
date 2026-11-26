@@ -10,6 +10,7 @@ import {
   apply,
   buildMessage,
   buildReturnMessage,
+  tasksPathFrom,
   findCompleted,
   findUnregistered,
   makeLogger,
@@ -417,4 +418,14 @@ test('resolveConfig defaults to $HOME/work and ignores a relative workDir', () =
   assert.equal(DEFAULTS.workDir, home)
   assert.equal(resolveConfig().podCwd, home)
   assert.equal(resolveConfig({ workDir: 'work', tasksDir: null }).tasksDir, path.join(home, 'modules/surf/muse/tasks'))
+})
+
+test('reminders name the task tree relative to each recipient', () => {
+  const def = resolveConfig({ workDir: '/srv/w' })
+  assert.equal(tasksPathFrom(def.surfCwd, def.tasksDir), 'muse/tasks')
+  assert.equal(tasksPathFrom(def.podCwd, def.tasksDir), 'modules/surf/muse/tasks')
+  assert.equal(buildMessage(['0001-a']), buildMessage(['0001-a'], tasksPathFrom(def.surfCwd, def.tasksDir)))
+  const moved = resolveConfig({ workDir: '/srv/w', surfCwd: '/srv/surf' })
+  assert.equal(tasksPathFrom(moved.surfCwd, moved.tasksDir), '/srv/w/modules/surf/muse/tasks')
+  assert.match(buildReturnMessage(['0001-a'], tasksPathFrom(moved.podCwd, moved.tasksDir)), /modules\/surf\/muse\/tasks\/<任务目录>/)
 })
