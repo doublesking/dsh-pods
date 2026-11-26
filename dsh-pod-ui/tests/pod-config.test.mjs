@@ -84,3 +84,14 @@ test("built client embeds the config module and carries no personal absolute pat
 	assert.ok(/if \(loaded\.externalBoards\.gemini\) startGeminiBoard/.test(built));
 	assert.ok(/if \(loaded\.externalBoards\.muse\) startMuseBoard/.test(built));
 });
+
+test("resolvePodConfig: the main session title cannot be a module", () => {
+	const { modules } = resolvePodConfig({ modules: ["Pod", "Inbox"] }, "/home/x");
+	assert.deepEqual(modules.map((m) => m.name), ["Inbox"]);
+});
+
+test("bundle: Muse visibility follows the Surf module's directory", () => {
+	const bundle = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+	assert.match(bundle, /entry\.name === "Surf"\)\?\.dir/);
+	assert.doesNotMatch(bundle, /=== "surf"/);
+});

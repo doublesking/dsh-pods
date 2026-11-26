@@ -4,6 +4,7 @@ export const POD_CONFIG_ROUTE = "/api/dsh-pod-ui/config";
 export const POD_MODULE_NAME_MAX = 6;
 export const POD_MODULE_LIMIT = 12;
 export const POD_FALLBACK_HOME = "/home/dsh";
+export const POD_MAIN_TITLE = "Pod";
 
 // 内置模块：英文身份名 + 中文说明；dir 相对 workDir（null 表示在主目录开会话）。
 export const POD_DEFAULT_MODULES = Object.freeze([
@@ -35,7 +36,7 @@ function resolveModules(list, workDir) {
 	for (const raw of source) {
 		const entry = typeof raw === "string" ? POD_DEFAULT_MODULES.find((m) => m.name === raw) ?? { name: raw } : raw;
 		const name = typeof entry?.name === "string" ? entry.name.trim() : "";
-		if (name === "" || [...name].length > POD_MODULE_NAME_MAX || seen.has(name)) continue;
+		if (name === "" || name === POD_MAIN_TITLE || [...name].length > POD_MODULE_NAME_MAX || seen.has(name)) continue;
 		seen.add(name);
 		const desc = typeof entry.desc === "string" && entry.desc.trim() !== "" ? entry.desc.trim() : null;
 		out.push({ name, desc, dir: resolveDir(entry.dir, workDir) });

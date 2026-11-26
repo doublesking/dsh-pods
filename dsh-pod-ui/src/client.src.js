@@ -3531,7 +3531,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		/** Muse 气泡仅在 Surf 模块会话中显示（Muse 属于 Surf 的云端外援，不冒进主会话 Pod）。 */
 		function museVisible(sessionId, byId) {
 			if (sessionId == null || byId?.[sessionId] == null) return false;
-			return moduleSlugOf(byId[sessionId].cwd, MAIN_DIR) === "surf";
+			const surfDir = MODULE_CATALOG.find((entry) => entry.name === "Surf")?.dir ?? `${MAIN_DIR}/modules/surf`;
+			const cwd = byId[sessionId].cwd ?? "";
+			return cwd === surfDir || cwd.startsWith(`${surfDir}/`);
 		}
 
 		function museBusyCount(visible, tasks) {

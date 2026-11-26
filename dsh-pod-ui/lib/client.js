@@ -1449,6 +1449,7 @@ const POD_CONFIG_ROUTE = "/api/dsh-pod-ui/config";
 const POD_MODULE_NAME_MAX = 6;
 const POD_MODULE_LIMIT = 12;
 const POD_FALLBACK_HOME = "/home/dsh";
+const POD_MAIN_TITLE = "Pod";
 
 // 内置模块：英文身份名 + 中文说明；dir 相对 workDir（null 表示在主目录开会话）。
 const POD_DEFAULT_MODULES = Object.freeze([
@@ -1480,7 +1481,7 @@ function resolveModules(list, workDir) {
 	for (const raw of source) {
 		const entry = typeof raw === "string" ? POD_DEFAULT_MODULES.find((m) => m.name === raw) ?? { name: raw } : raw;
 		const name = typeof entry?.name === "string" ? entry.name.trim() : "";
-		if (name === "" || [...name].length > POD_MODULE_NAME_MAX || seen.has(name)) continue;
+		if (name === "" || name === POD_MAIN_TITLE || [...name].length > POD_MODULE_NAME_MAX || seen.has(name)) continue;
 		seen.add(name);
 		const desc = typeof entry.desc === "string" && entry.desc.trim() !== "" ? entry.desc.trim() : null;
 		out.push({ name, desc, dir: resolveDir(entry.dir, workDir) });
@@ -4804,7 +4805,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		/** Muse 气泡仅在 Surf 模块会话中显示（Muse 属于 Surf 的云端外援，不冒进主会话 Pod）。 */
 		function museVisible(sessionId, byId) {
 			if (sessionId == null || byId?.[sessionId] == null) return false;
-			return moduleSlugOf(byId[sessionId].cwd, MAIN_DIR) === "surf";
+			const surfDir = MODULE_CATALOG.find((entry) => entry.name === "Surf")?.dir ?? `${MAIN_DIR}/modules/surf`;
+			const cwd = byId[sessionId].cwd ?? "";
+			return cwd === surfDir || cwd.startsWith(`${surfDir}/`);
 		}
 
 		function museBusyCount(visible, tasks) {
