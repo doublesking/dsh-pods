@@ -4737,7 +4737,16 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		}
 
 		// ---- Muse 外援：读 Surf 写的状态板 ----
-		const MUSE_BOARD = "modules/surf/muse/board.json";
+		/** Surf 模块的目录（可配置），Muse 状态板跟着它走。 */
+		function surfDir() {
+			return MODULE_CATALOG.find((entry) => entry.name === "Surf")?.dir ?? `${MAIN_DIR}/modules/surf`;
+		}
+
+		/** 状态板路径相对主会话工作区（MAIN_DIR）；Surf 不在其下时用绝对路径。 */
+		function museBoardPath() {
+			const dir = surfDir();
+			return dir.startsWith(`${MAIN_DIR}/`) ? `${dir.slice(MAIN_DIR.length + 1)}/muse/board.json` : `${dir}/muse/board.json`;
+		}
 		const MUSE_POLL_MS = { busy: 5000, idle: 15000, hidden: 60000 };
 		const museBoard = { tasks: [], signature: "", version: 0, listeners: new Set(), routerId: null, files: null, timer: null };
 
@@ -4760,7 +4769,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const { files, routerId } = museBoard;
 			if (files != null && routerId != null) {
 				try {
-					const result = await files.read(routerId, MUSE_BOARD, {});
+					const result = await files.read(routerId, museBoardPath(), {});
 					const parsed = result?.ok === true ? JSON.parse(result.value.text) : [];
 					const tasks = Array.isArray(parsed) ? parsed : [];
 					const signature = tasks.map((t) => `${t.id}|${t.status}|${t.started}|${t.updated}|${t.interrupts}|${t.note ?? ""}`).join("\n");
@@ -4805,9 +4814,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		/** Muse 气泡仅在 Surf 模块会话中显示（Muse 属于 Surf 的云端外援，不冒进主会话 Pod）。 */
 		function museVisible(sessionId, byId) {
 			if (sessionId == null || byId?.[sessionId] == null) return false;
-			const surfDir = MODULE_CATALOG.find((entry) => entry.name === "Surf")?.dir ?? `${MAIN_DIR}/modules/surf`;
+			const dir = surfDir();
 			const cwd = byId[sessionId].cwd ?? "";
-			return cwd === surfDir || cwd.startsWith(`${surfDir}/`);
+			return cwd === dir || cwd.startsWith(`${dir}/`);
 		}
 
 		function museBusyCount(visible, tasks) {

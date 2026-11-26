@@ -93,5 +93,7 @@ test("resolvePodConfig: the main session title cannot be a module", () => {
 test("bundle: Muse visibility follows the Surf module's directory", () => {
 	const bundle = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
 	assert.match(bundle, /entry\.name === "Surf"\)\?\.dir/);
+	assert.match(bundle, /files\.read\(routerId, museBoardPath\(\)/);
+	assert.doesNotMatch(bundle, /"modules\/surf\/muse\/board\.json"/);
 	assert.doesNotMatch(bundle, /=== "surf"/);
 });
