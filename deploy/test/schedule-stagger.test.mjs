@@ -79,6 +79,7 @@ test('module guidelines and docs agree with the schedule table', () => {
   const timer = (unit) => fixed.find((r) => r.kind === 'timer' && r.name.includes(unit))
   assert.ok(read('deploy/dsh/AGENTS.md').includes('每晚复盘**（23:00 定时任务）'))
   assert.ok(timer('pod-history.timer').time === '23:45')
+  assert.equal(at('AI 要闻精选推送'), '08:45')
   assert.ok(read('deploy/systemd/pod-verify.timer').includes(`OnCalendar=*-*-* ${timer('pod-verify.timer').time}:00 Asia/Shanghai`))
 })
 
