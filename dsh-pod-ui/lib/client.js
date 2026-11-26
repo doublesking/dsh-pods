@@ -1442,18 +1442,110 @@ function parseMarkdown(text) {
 		// 手动改的标题会被 dsh 钉住，自动起名不会再覆盖它。
 		const MAIN_TITLE = "Pod";
 		// 主会话和没有专属目录的模块都在这里开会话（不跟着「当前所在的工作区」走，免得在 Inbox 里点「换新会话」开到 Inbox 目录去）
-		const MAIN_DIR = "/home/dsh/work";
-		// 内置模块：高频功能，英文身份名 + 中文说明。会话在第一次使用时才建，标题就是英文名并置顶。
-		// 有 dir 的模块在自己的目录里开会话：dsh 会叠加加载该目录的 AGENTS.md（量身定做的准则），沙箱也只让它写这个目录。
-		const MODULE_CATALOG = [
-			{ name: "Inbox", desc: "邮件管家", dir: "/home/dsh/work/modules/inbox" },
-			{ name: "Todo", desc: "待办事项", dir: "/home/dsh/work/modules/todo" },
-			{ name: "Ops", desc: "系统运维", dir: "/home/dsh/work/modules/ops" },
-			{ name: "Surf", desc: "浏览器", dir: "/home/dsh/work/modules/surf" },
-			{ name: "NAS", desc: "NAS 助手", dir: "/home/dsh/work/modules/nas" },
-			{ name: "Radar", desc: "AI 热点", dir: "/home/dsh/work/modules/radar" },
-			{ name: "Cinema", desc: "影视推荐" }
-		];
+		// 工作目录与模块目录来自宿主半侧的行配置（GET /api/dsh-pod-ui/config）；拿到之前先用默认值（$HOME 未知时按 /home/dsh）。
+		// Pod 配置：服务端半侧读 cordis 行配置算出结果，经 GET /api/dsh-pod-ui/config 交给浏览器半侧；构建时同一份代码内嵌进 lib/client.js。
+// 不依赖 node:*，浏览器也能跑。
+const POD_CONFIG_ROUTE = "/api/dsh-pod-ui/config";
+const POD_MODULE_NAME_MAX = 6;
+const POD_MODULE_LIMIT = 12;
+const POD_FALLBACK_HOME = "/home/dsh";
+
+// 内置模块：英文身份名 + 中文说明；dir 相对 workDir（null 表示在主目录开会话）。
+const POD_DEFAULT_MODULES = Object.freeze([
+	Object.freeze({ name: "Inbox", desc: "邮件管家", dir: "modules/inbox" }),
+	Object.freeze({ name: "Todo", desc: "待办事项", dir: "modules/todo" }),
+	Object.freeze({ name: "Ops", desc: "系统运维", dir: "modules/ops" }),
+	Object.freeze({ name: "Surf", desc: "浏览器", dir: "modules/surf" }),
+	Object.freeze({ name: "NAS", desc: "NAS 助手", dir: "modules/nas" }),
+	Object.freeze({ name: "Radar", desc: "AI 热点", dir: "modules/radar" }),
+	Object.freeze({ name: "Cinema", desc: "影视推荐", dir: null })
+]);
+
+const trimSlash = (value) => (value.length > 1 ? value.replace(/\/+$/, "") : value);
+const isAbsolute = (value) => typeof value === "string" && value.startsWith("/") && !value.split("/").includes("..");
+
+function resolveDir(dir, workDir) {
+	if (dir == null || dir === "") return null;
+	if (typeof dir !== "string") return null;
+	if (dir.startsWith("/")) return isAbsolute(dir) ? trimSlash(dir) : null;
+	const rel = dir.replace(/^\.\/+/, "");
+	if (rel.split("/").includes("..")) return null;
+	return trimSlash(`${workDir}/${rel}`);
+}
+
+function resolveModules(list, workDir) {
+	const source = Array.isArray(list) ? list : POD_DEFAULT_MODULES;
+	const seen = new Set();
+	const out = [];
+	for (const raw of source) {
+		const entry = typeof raw === "string" ? POD_DEFAULT_MODULES.find((m) => m.name === raw) ?? { name: raw } : raw;
+		const name = typeof entry?.name === "string" ? entry.name.trim() : "";
+		if (name === "" || [...name].length > POD_MODULE_NAME_MAX || seen.has(name)) continue;
+		seen.add(name);
+		const desc = typeof entry.desc === "string" && entry.desc.trim() !== "" ? entry.desc.trim() : null;
+		out.push({ name, desc, dir: resolveDir(entry.dir, workDir) });
+		if (out.length >= POD_MODULE_LIMIT) break;
+	}
+	return out;
+}
+
+function resolveBoards(value) {
+	if (value === false) return { gemini: false, muse: false };
+	if (value == null || value === true) return { gemini: true, muse: true };
+	return { gemini: value.gemini !== false, muse: value.muse !== false };
+}
+
+/**
+ * 把行配置补全成浏览器要的形状。
+ * config: { workDir?: string, modules?: Array<string | {name, desc?, dir?}>, externalBoards?: boolean | {gemini?, muse?} }
+ */
+function resolvePodConfig(config, home) {
+	const cfg = config != null && typeof config === "object" ? config : {};
+	const base = isAbsolute(home) ? trimSlash(home) : POD_FALLBACK_HOME;
+	const workDir = isAbsolute(cfg.workDir) ? trimSlash(cfg.workDir) : `${base === "/" ? "" : base}/work`;
+	return { workDir, modules: resolveModules(cfg.modules, workDir), externalBoards: resolveBoards(cfg.externalBoards) };
+}
+
+/** cwd 落在哪个模块目录下（取 workDir/modules/<x> 的 x），不在则 null。 */
+function moduleSlugOf(cwd, workDir) {
+	if (typeof cwd !== "string" || typeof workDir !== "string") return null;
+	const prefix = `${workDir}/modules/`;
+	if (!cwd.startsWith(prefix)) return null;
+	const slug = cwd.slice(prefix.length).split("/")[0];
+	return slug === "" ? null : slug;
+}
+
+		let podConfig = resolvePodConfig({}, null);
+		let MAIN_DIR = podConfig.workDir;
+		let MODULE_CATALOG = podConfig.modules;
+		const podConfigStore = {
+			version: 0,
+			listeners: new Set(),
+			get: () => podConfigStore.version,
+			subscribe(listener) {
+				podConfigStore.listeners.add(listener);
+				return () => podConfigStore.listeners.delete(listener);
+			},
+			set(next) {
+				podConfig = next;
+				MAIN_DIR = next.workDir;
+				MODULE_CATALOG = next.modules;
+				podConfigStore.version += 1;
+				for (const listener of podConfigStore.listeners) listener();
+			}
+		};
+		const usePodConfig = () => useSyncExternalStore(podConfigStore.subscribe, podConfigStore.get);
+		async function loadPodConfig() {
+			try {
+				const response = await fetch(POD_CONFIG_ROUTE.slice(1), { credentials: "same-origin", headers: { accept: "application/json" } });
+				if (!response.ok) return podConfig;
+				const body = await response.json();
+				podConfigStore.set(resolvePodConfig(body, null));
+			} catch {
+				// 宿主半侧没起来（旧版本、离线预览）：保留默认值
+			}
+			return podConfig;
+		}
 		const PENDING_TTL_MS = 30 * 60 * 1000; // 开了新会话却迟迟没发消息，这么久后不再认领
 		// 正在等认领的新会话：点了未建好的模块或「换新会话」后，第一条消息建出的会话归它
 		let pendingBind = null;
@@ -3500,6 +3592,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		}
 
 		function HeaderMore({ sessionId, useSessions, setModule, unsetModule, renewModule, theme, subscribeTheme }) {
+			usePodConfig();
 			const isMobile = useIsMobile();
 			const sidebarCollapsed = useSidebarCollapsed();
 			const scheme = useSyncExternalStore(subscribeTheme, () => theme.getTheme().active.colorScheme);
@@ -3545,6 +3638,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		let sidebarExpandedOnce = false;
 
 		function BrandMark({ useSessions, openRouter, openSession, startSession, bindSession, openPanel, openSettings, expandSidebar }) {
+			usePodConfig();
 			const [state, pulse] = useRouterStatus(useSessions, true);
 			const byId = typeof useSessions === "function" ? useSessions((s) => s.byId) : void 0;
 			usePendingBind(byId, bindSession);
@@ -3847,6 +3941,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		}
 
 		function ModuleList({ useSessions, workspacesList, openSession, startSession, search, wide }) {
+			usePodConfig();
 			// getSnapshot / subscribe 是方法（内部用 this），必须带着 workspacesList 调用
 			const subscribe = useCallback((listener) => workspacesList.subscribe(listener), [workspacesList]);
 			const snapshot = useSyncExternalStore(subscribe, () => workspacesList.getSnapshot());
@@ -4384,6 +4479,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 
 		/** 会话头部：头像 + 名称 + 一行状态（运行中几个 Worker / 主会话说明）。 */
 		function SessionHead({ sessionId, useSessions }) {
+			usePodConfig();
 			const summary = useSessions((s) => s.byId?.[sessionId]);
 			const isRouter = useSessions((s) => pickRouterId(s.byId) === sessionId);
 			const workers = useSessions((s) => {
@@ -4552,6 +4648,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			document.addEventListener("visibilitychange", () => {
 				if (!document.hidden) pollGeminiBoard();
 			});
+			pollGeminiBoard();
 		}
 
 		// ---- 侧栏时间：dsh 的 updatedAt 只认人发的消息，定时任务跑的轮次不算；按最后一轮开始的事件时间补上 ----
@@ -4629,7 +4726,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		function geminiOwnerOf(sessionId, byId) {
 			if (sessionId == null || byId?.[sessionId] == null) return null;
 			if (sessionId === pickRouterId(byId)) return "main";
-			return byId[sessionId].cwd?.match(/^\/home\/dsh\/work\/modules\/([^/]+)/)?.[1] ?? null;
+			return moduleSlugOf(byId[sessionId].cwd, MAIN_DIR);
 		}
 
 		function geminiBusyCount(owner, tasks) {
@@ -4685,6 +4782,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			document.addEventListener("visibilitychange", () => {
 				if (!document.hidden) pollMuseBoard();
 			});
+			pollMuseBoard();
 		}
 
 		function useMuseTasks(routerId) {
@@ -4706,7 +4804,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		/** Muse 气泡仅在 Surf 模块会话中显示（Muse 属于 Surf 的云端外援，不冒进主会话 Pod）。 */
 		function museVisible(sessionId, byId) {
 			if (sessionId == null || byId?.[sessionId] == null) return false;
-			return /^\/home\/dsh\/work\/modules\/surf(\/|$)/.test(byId[sessionId].cwd ?? "");
+			return moduleSlugOf(byId[sessionId].cwd, MAIN_DIR) === "surf";
 		}
 
 		function museBusyCount(visible, tasks) {
@@ -5528,8 +5626,15 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				};
 			}, "pod-ui: boot splash");
 			ctx.uiConversation.events.register(workflowMemberLabelDefinition);
-			startGeminiBoard(ctx.remote.workspaceFiles);
-			startMuseBoard(ctx.remote.workspaceFiles);
+			let podConfigActive = true;
+			ctx.effect(() => () => {
+				podConfigActive = false;
+			}, "pod-ui: config");
+			loadPodConfig().then((loaded) => {
+				if (!podConfigActive) return;
+				if (loaded.externalBoards.gemini) startGeminiBoard(ctx.remote.workspaceFiles);
+				if (loaded.externalBoards.muse) startMuseBoard(ctx.remote.workspaceFiles);
+			});
 			turnTimes.session = ctx.remote.session;
 			startModuleStatus(ctx.remote.workspaceFiles);
 			const renameSession = async (id, title) => {

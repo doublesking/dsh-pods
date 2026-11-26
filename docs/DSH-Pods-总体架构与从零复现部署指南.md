@@ -350,16 +350,13 @@ exec bwrap \
 
 ## 5. 插件市场上架适配清单
 
-准备上架至 DSH 官方插件市场前，需对 `dsh-pod-ui` 进行以下适配修改：
+`dsh-pod-ui 1.1.0` / `pod-muse-nudge 0.3.0` 已按下面几项完成插件化（安装方式见根目录 README「安装插件」）：
 
-1. **路径与身份去硬编码**：将代码中硬编码的 `MAIN_DIR`、`MODULE_CATALOG` 路径以及默认用户 `OWNER` 改为通过 Cordis 插件的 `config` 动态读取，提供安全通用默认值。
-2. **完善 `package.json` 元数据**：
-   - 明确指定 `"license": "MIT"`。
-   - 添加搜索关键词 `"keywords": ["dsh-plugin", "deepseek-harness", "dsh", "ui"]`。
-   - 设定兼容引擎 `"engines": {"node": "^22.19.0 || >=24.0.0", "dsh": ">=0.2.1-rc.3"}`。
-   - 增加 `repository` 地址，配置图标 `"icon": "./assets/plugin-icon.webp"` 并补全 `README.md` 和 `CHANGELOG.md`。
-3. **外援面板可选项化**：针对 `GEMINI_BOARD` 与 `MUSE_BOARD` 的数据轮询接口，增加配置开关参数（如 `enableExternalBoards: false`），支持按需启用。
-4. **零侵入挂载与热卸载**：保证 `cordis.patch.yml` 仅进行 `ui-brand-official: false` 替换，确保插件卸载后框架能无缝退回官方 UI。
+1. **路径与身份去硬编码（已完成）**：`MAIN_DIR`、`MODULE_CATALOG` 改为读本插件行的 `config`（`workDir`、`modules`），默认 `$HOME/work` 与内置七个模块；宿主半侧经只读路由 `GET /api/dsh-pod-ui/config` 交给浏览器半侧。`pod-muse-nudge` 的路径同样从 `workDir` 推出。
+2. **`package.json` 元数据（已完成）**：两包统一 `keywords`、`engines`（`node ^22.19.0 || >=24.0.0`，`dsh >=0.2.1-rc.3 <0.3.0`）、`repository.directory`、`dsh.manifestVersion` / `kind` / `icon` / `capabilities`，各自带 `icon.svg`、`README.md`、`CHANGELOG.md`；仓库级检查在 `test/plugins.test.mjs`。
+3. **外援面板可选项化（已完成）**：`externalBoards`（默认 `true`，保持现网行为）可整体关掉或 `{ gemini, muse }` 分别控制。
+4. **零侵入挂载与热卸载（保持）**：`cordis.patch.yml` 只停用 `ui-brand-official` 并插入本插件一行。
+5. **待主人决定**：上架公开市场前需选定开源许可证（目前 `UNLICENSED` 且 `private: true`，防止误发布到 npm）。
 
 ---
 

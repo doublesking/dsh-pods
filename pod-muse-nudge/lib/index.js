@@ -13,17 +13,26 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 export const name = 'pod-muse-nudge'
 export const inject = ['sessionController']
 
+// 路径默认值都挂在 workDir（默认 $HOME/work）下；行配置可只给 workDir，也可逐项覆盖。
+export function pathDefaults(workDir) {
+  return {
+    workDir,
+    tasksDir: path.join(workDir, 'modules/surf/muse/tasks'),
+    boardFile: path.join(workDir, 'modules/surf/muse/board.json'),
+    stateDir: path.join(workDir, '.nudge'),
+    surfCwd: path.join(workDir, 'modules/surf'),
+    podCwd: workDir,
+  }
+}
+
 export const DEFAULTS = Object.freeze({
-  tasksDir: '/home/dsh/work/modules/surf/muse/tasks',
-  boardFile: '/home/dsh/work/modules/surf/muse/board.json',
-  stateDir: '/home/dsh/work/.nudge',
-  surfCwd: '/home/dsh/work/modules/surf',
-  podCwd: '/home/dsh/work',
+  ...pathDefaults(path.join(os.homedir(), 'work')),
   pollMs: 20_000,
   settleMs: 15_000,
   renudgeMs: 30 * 60_000,
@@ -535,8 +544,14 @@ export function makeLogger(cfg, fsApi = fs) {
   }
 }
 
+export function resolveConfig(config = {}) {
+  const given = Object.fromEntries(Object.entries(config || {}).filter(([, v]) => v !== undefined && v !== null))
+  const workDir = typeof given.workDir === 'string' && path.isAbsolute(given.workDir) ? given.workDir : DEFAULTS.workDir
+  return { ...DEFAULTS, ...pathDefaults(workDir), ...given, workDir }
+}
+
 export function apply(ctx, config = {}) {
-  const cfg = { ...DEFAULTS, ...(config || {}) }
+  const cfg = resolveConfig(config)
   const log = makeLogger(cfg)
   let busy = false
   let stopped = false

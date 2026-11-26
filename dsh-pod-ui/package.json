@@ -1,7 +1,7 @@
 {
   "name": "dsh-pod-ui",
+  "version": "1.1.0",
   "description": "Pod：唯一入口 UI。侧栏 Pod 主会话 + 模块、会话头部、参考图式气泡、单行输入框、Pod 字形状态灯、Worker 气泡飞出飞回",
-  "version": "1.0.1",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
@@ -13,10 +13,54 @@
   },
   "files": [
     "lib/index.js",
+    "lib/config.js",
     "lib/client.js",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md"
   ],
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js",
+    "test": "node --test tests/*.test.mjs",
+    "prepack": "node tools/build.mjs"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "dsh-pods",
+    "ui",
+    "glow"
+  ],
+  "license": "UNLICENSED",
+  "author": "doublesking",
+  "homepage": "https://github.com/doublesking/dsh-pods/tree/main/dsh-pod-ui#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/doublesking/dsh-pods.git",
+    "directory": "dsh-pod-ui"
+  },
+  "bugs": {
+    "url": "https://github.com/doublesking/dsh-pods/issues"
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.1-rc.3 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": ">=0.2.1-rc.3 <0.3.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
   "dsh": {
+    "manifestVersion": 1,
+    "kind": "client",
+    "icon": "./icon.svg",
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -36,7 +80,10 @@
         "@deepseek-ai/dsh-api-remotes"
       ],
       "platform": "web"
-    }
-  },
-  "license": "UNLICENSED"
+    },
+    "capabilities": [
+      "network:ingress"
+    ],
+    "labels": []
+  }
 }
