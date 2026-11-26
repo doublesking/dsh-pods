@@ -4,7 +4,7 @@
 
 **基于 [DeepSeek Harness (dsh)](https://github.com/deepseek-ai) 的单人智能体工作台：一个 Pod 主会话统筹，一组常驻模块分工，Worker 与外援在沙箱里干活。**
 
-`dsh-pod-ui 1.0.1` · `pod-muse-nudge 0.2.0` · `dsh-auth-gate 0.23.1（补丁）` · `Node.js ≥ 22.19 / 24` · `x86_64 / aarch64`
+`dsh-pod-ui 1.1.0` · `pod-muse-nudge 0.3.0` · `dsh-auth-gate 0.23.1（补丁）` · `Node.js ≥ 22.19 / 24` · `x86_64 / aarch64`
 
 </div>
 
@@ -199,7 +199,19 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 | [`fence/`](fence/) | auditd 围栏规则 |
 | [`modules/`](modules/) | 六个模块的 `AGENTS.md`、模板与脚本 |
 | [`deploy/`](deploy/) | 脱敏配置模板：全局准则、Cordis 补丁、systemd、journald、浏览器、记忆骨架、`dsh-auth-gate` 补丁；`verify-e2e.sh` 只读自检脚本 |
+| [`test/`](test/) | 仓库级插件清单一致性检查 |
 | [`docs/`](docs/) | 架构与部署指南、演进脉络、评估与方案文档；`docs/images/` 是本 README 的截图 |
+
+## 安装插件
+
+`dsh-pod-ui` 和 `pod-muse-nudge` 都是标准 dsh 插件包，同一套清单约定（`manifestVersion`、`kind`、`engines`、图标、README、CHANGELOG），装上即用，不写配置就有可用默认值（工作目录 `$HOME/work`）：
+
+```bash
+dsh plugin --profile <profile> add "github:doublesking/dsh-pods#main&path:/dsh-pod-ui"
+dsh plugin --profile <profile> add "github:doublesking/dsh-pods#main&path:/pod-muse-nudge"
+```
+
+可选配置写在 profile `cordis.patch.yml` 对应行的 `config` 下，见 [dsh-pod-ui/README.md](dsh-pod-ui/README.md#配置) 与 [pod-muse-nudge/README.md](pod-muse-nudge/README.md#配置)。正在运行的实例上 `dsh plugin add` 会立刻热加载，生产实例按下面「部署」一节在服务停着时装。
 
 ## 本地构建、测试与预览
 
@@ -209,7 +221,7 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 # dsh-pod-ui：构建 + 语法检查 + 单测
 cd dsh-pod-ui
 node tools/build.mjs
-node --check lib/client.js && node --check lib/index.js
+node --check lib/client.js && node --check lib/index.js && node --check lib/config.js
 node --test tests/*.test.mjs
 
 # pod-muse-nudge
@@ -220,6 +232,9 @@ cd ../pod-gemini && node --check relay.mjs && node --test test/*.test.mjs
 
 # deploy/verify-e2e.sh 只读自检脚本
 cd .. && bash -n deploy/verify-e2e.sh && node --test deploy/test/*.test.mjs
+
+# 插件清单一致性（两个插件包同一套约定）
+node --test test/*.test.mjs
 ```
 
 本地预览 UI（静态页，不需要 dsh）：

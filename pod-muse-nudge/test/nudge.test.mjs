@@ -5,9 +5,12 @@ import os from 'node:os'
 import path from 'node:path'
 import {
   DEFAULTS,
+  pathDefaults,
+  resolveConfig,
   apply,
   buildMessage,
   buildReturnMessage,
+  tasksPathFrom,
   findCompleted,
   findUnregistered,
   makeLogger,
@@ -28,7 +31,7 @@ function setup() {
   fs.mkdirSync(tasksDir)
   const boardFile = path.join(root, 'board.json')
   fs.writeFileSync(boardFile, JSON.stringify([{ id: '0001-done' }]))
-  const cfg = { ...DEFAULTS, tasksDir, boardFile, stateDir }
+  const cfg = { ...DEFAULTS, ...pathDefaults('/home/dsh/work'), tasksDir, boardFile, stateDir }
   return { root, tasksDir, stateDir, boardFile, cfg }
 }
 
@@ -397,3 +400,32 @@ test('pickPodSession prefers pinned Pod session and buildReturnMessage validates
   assert.throws(() => buildReturnMessage(['0001-bad\n']))
 })
 
+
+test('resolveConfig derives every path from workDir and keeps explicit overrides', () => {
+  const cfg = resolveConfig({ workDir: '/srv/pod/work', stateDir: '/var/lib/nudge', pollMs: 5000 })
+  assert.equal(cfg.workDir, '/srv/pod/work')
+  assert.equal(cfg.tasksDir, '/srv/pod/work/modules/surf/muse/tasks')
+  assert.equal(cfg.boardFile, '/srv/pod/work/modules/surf/muse/board.json')
+  assert.equal(cfg.surfCwd, '/srv/pod/work/modules/surf')
+  assert.equal(cfg.podCwd, '/srv/pod/work')
+  assert.equal(cfg.stateDir, '/var/lib/nudge')
+  assert.equal(cfg.pollMs, 5000)
+  assert.equal(cfg.maxPerHour, DEFAULTS.maxPerHour)
+})
+
+test('resolveConfig defaults to $HOME/work and ignores a relative workDir', () => {
+  const home = path.join(os.homedir(), 'work')
+  assert.equal(DEFAULTS.workDir, home)
+  assert.equal(resolveConfig().podCwd, home)
+  assert.equal(resolveConfig({ workDir: 'work', tasksDir: null }).tasksDir, path.join(home, 'modules/surf/muse/tasks'))
+})
+
+test('reminders name the task tree relative to each recipient', () => {
+  const def = resolveConfig({ workDir: '/srv/w' })
+  assert.equal(tasksPathFrom(def.surfCwd, def.tasksDir), 'muse/tasks')
+  assert.equal(tasksPathFrom(def.podCwd, def.tasksDir), 'modules/surf/muse/tasks')
+  assert.equal(buildMessage(['0001-a']), buildMessage(['0001-a'], tasksPathFrom(def.surfCwd, def.tasksDir)))
+  const moved = resolveConfig({ workDir: '/srv/w', surfCwd: '/srv/surf' })
+  assert.equal(tasksPathFrom(moved.surfCwd, moved.tasksDir), '/srv/w/modules/surf/muse/tasks')
+  assert.match(buildReturnMessage(['0001-a'], tasksPathFrom(moved.podCwd, moved.tasksDir)), /modules\/surf\/muse\/tasks\/<任务目录>/)
+})

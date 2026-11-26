@@ -2,3 +2,7 @@
 - insert:
     - id: pod-muse-nudge
       name: pod-muse-nudge
+      # 可选配置（都有默认值，不写即可用）：
+      # config:
+      #   workDir: /srv/pod/work          # 默认 $HOME/work；tasksDir / boardFile / stateDir / surfCwd / podCwd 都从它推出
+      #   pollMs: 20000
