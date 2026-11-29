@@ -52,7 +52,7 @@ CDP_URL="${CDP_URL:-http://127.0.0.1:9224/json/version}"
 REPO_DIR="${REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 # 单元测试要 cd 进插件目录，相对路径会失效
 REPO_DIR="$(cd "$REPO_DIR" 2>/dev/null && pwd || echo "$REPO_DIR")"
-MODULES="${MODULES:-inbox todo ops surf radar}"
+MODULES="${MODULES:-inbox todo ops surf radar nas}"
 BROWSER_UID="${BROWSER_UID:-1002}"
 # 主文件只认第一个存在的（新版 systemd 在 /etc 没有时读 /usr/lib 下的厂商主文件）
 JOURNALD_CONF="${JOURNALD_CONF:-/etc/systemd/journald.conf /run/systemd/journald.conf /usr/local/lib/systemd/journald.conf /usr/lib/systemd/journald.conf}"

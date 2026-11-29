@@ -22,7 +22,7 @@ function makeHome({ indexLines = 10, mcp = 'exec bwrap --unshare-all -- node cli
   if (globalBytes) write(path.join(home, '.dsh/AGENTS.md'), 'x'.repeat(globalBytes))
   fs.chmodSync(path.join(home, '.dsh'), 0o700)
   write(path.join(home, 'work/memory/INDEX.md'), '- line\n'.repeat(indexLines))
-  for (const m of ['inbox', 'todo', 'ops', 'surf', 'radar']) {
+  for (const m of ['inbox', 'todo', 'ops', 'surf', 'radar', 'nas']) {
     write(path.join(home, `work/modules/${m}/AGENTS.md`), '# x\n')
     if (lessons !== null) write(path.join(home, `work/modules/${m}/AGENTS.local.md`), lessons)
   }
@@ -226,7 +226,7 @@ test('checks each module has a lesson file within 4 KB', () => {
   let { root, home } = makeHome()
   assert.match(line(run(home, root).lines, '9 模块踩坑本'), /^PASS /)
   ;({ root, home } = makeHome({ lessons: null }))
-  assert.match(line(run(home, root).lines, '9 模块踩坑本'), /^FAIL .*缺少 AGENTS\.local\.md：inbox todo ops surf radar/)
+  assert.match(line(run(home, root).lines, '9 模块踩坑本'), /^FAIL .*缺少 AGENTS\.local\.md：inbox todo ops surf radar nas/)
   ;({ root, home } = makeHome({ lessons: 'x'.repeat(5000) }))
   assert.match(line(run(home, root).lines, '9 模块踩坑本'), /^FAIL .*超过 4096 字节/)
 })
