@@ -14,7 +14,7 @@ function write(file, text, mode = 0o644) {
   fs.chmodSync(file, mode)
 }
 
-function makeHome({ indexLines = 10, mcp = 'exec bwrap --unshare-all -- node cli.js\n', lessons = '# x\n', cordis = 'webserver: {}\n', globalBytes = 0 } = {}) {
+function makeHome({ indexLines = 10, mcp = 'exec bwrap --unshare-all -- node cli.js\n', lessons = '# x\n', cordis = 'webserver: {}\n', globalBytes = 100 } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-e2e-'))
   const home = path.join(root, 'home')
   write(path.join(home, '.dsh/.credentials.yaml'), 'placeholder: x\n', 0o600)
@@ -238,4 +238,9 @@ test('fails when global + module instructions exceed the agent-instructions budg
   assert.match(line(run(home, root).lines, '9 准则额度'), /^PASS .*maxBytes 131072/)
   ;({ root, home } = makeHome({ globalBytes: 64000, cordis: 'agent-instructions:\n  maxBytes: 131072\n' }))
   assert.match(line(run(home, root).lines, '9 准则额度'), /^PASS .*maxBytes 131072/)
+})
+
+test('fails the budget check when an instruction file is missing or unreadable, instead of counting it as 0 bytes', () => {
+  const { root, home } = makeHome({ globalBytes: 0 })
+  assert.match(line(run(home, root).lines, '9 准则额度'), /^FAIL .*读不到.*全局 AGENTS\.md/)
 })
