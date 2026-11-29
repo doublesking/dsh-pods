@@ -18,5 +18,9 @@ llm-pi-ai:
   maxActiveSubagents: 6
   maxDepth: 2
 
+agent-instructions:
+  # 全局准则 + 模块准则 + 模块踩坑本（AGENTS.local.md）共用这一份额度，超了 dsh 会先丢掉全局准则
+  maxBytes: 131072
+
 workflow-ptc:
   maxConcurrentAgents: 3

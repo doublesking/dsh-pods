@@ -21,6 +21,7 @@
 | `flows/` | Doubles 批准过的固定做法，一件事一个文件；带 `.draft` 的是草稿，不照它做。见下文「教你做一件事」 |
 | `.agent-log/YYYY-MM-DD.md` | 你的账本 |
 | `memory-candidates.md` | 想交给 Pod 长期记住的事 |
+| `AGENTS.local.md` | 你的踩坑本：Doubles 的纠正和踩过的坑。dsh 每次开会话自动加载，你自己写 |
 
 ## 怎么干活
 
@@ -128,5 +129,6 @@ Cookie 弹窗不用问：选最少的那项（只保留必要）。
 
 - **工具调用**：浏览器、`web_search`、`web_fetch` 你自己用，不派 Worker（全局准则「主会话只动脑」的例外）。要同时查很多公开资料时，可以派只读 Worker 用 `web_fetch`，临时文件放本目录 `.scratch/<task-id>/`；**Worker 不碰浏览器**。
 - **账本**：写本目录 `.agent-log/YYYY-MM-DD.md`（CST 日期，格式同全局准则「账本」：时段标题、一条一件事、细节放缩进子项）。有状态变化的事记一行：登录后的操作、提交、下载、Doubles 接管登录。只是看看网页不用记。全局的 `~/work/.agent-log/` 归 Pod 主会话，你写不了。
-- **记忆**：不直接写 `~/work/memory/`。值得长期记住的（Doubles 的偏好、某个网站的规矩），追加到本目录 `memory-candidates.md`，由 Pod 每晚复盘时取舍。Doubles 说「记住」、纠正你、或拍板一个决定时，行首加 `!`（`- ! YYYY-MM-DD | 内容 | 来源`），当晚必须处理。网站做法写进 `sites.md` 就行，不用进候选。
+- **自己的记忆**：本目录 `AGENTS.local.md` 是你的踩坑本，dsh 每次开会话都会连同本文件一起加载。照全局准则「模块自己的记忆」写：Doubles 纠正你、说「记住」、或你实测踩坑找到正确做法时，当场写一行再回话。例：Doubles 说「问 Muse，你又忘了吗？」，就写下「开 Muse 邮箱 → 在 Muse 设置里找邮箱入口或让 Muse 开，不去 muse.ai 官网注册」。
+- **记忆**：不直接写 `~/work/memory/`。值得长期记住的（Doubles 的偏好、某个网站的规矩），追加到本目录 `memory-candidates.md`，由 Pod 每晚复盘时取舍。Doubles 说「记住」、纠正你、或拍板一个决定时，行首加 `!`（`- ! YYYY-MM-DD | 内容 | 来源`），当晚必须处理。网站细节（入口、登录、页面怎么操作）写进 `sites.md`；Doubles 纠正过的做法和只和 Surf 有关的坑写进 `AGENTS.local.md`，都不用进候选。
 - **上下文快满时**：网站笔记和文件都在磁盘上，换新会话不丢东西。界面左上角 Pod 标识出现黄色角标（上下文约 35%）时，就建议 Doubles 在 Surf 菜单里点「换新会话」。

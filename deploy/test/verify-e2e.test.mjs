@@ -14,14 +14,18 @@ function write(file, text, mode = 0o644) {
   fs.chmodSync(file, mode)
 }
 
-function makeHome({ indexLines = 10, mcp = 'exec bwrap --unshare-all -- node cli.js\n' } = {}) {
+function makeHome({ indexLines = 10, mcp = 'exec bwrap --unshare-all -- node cli.js\n', lessons = '# x\n', cordis = 'webserver: {}\n', globalBytes = 100 } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-e2e-'))
   const home = path.join(root, 'home')
   write(path.join(home, '.dsh/.credentials.yaml'), 'placeholder: x\n', 0o600)
-  write(path.join(home, '.dsh/profiles/personal/cordis.patch.yml'), 'webserver: {}\n', 0o600)
+  write(path.join(home, '.dsh/profiles/personal/cordis.patch.yml'), cordis, 0o600)
+  if (globalBytes) write(path.join(home, '.dsh/AGENTS.md'), 'x'.repeat(globalBytes))
   fs.chmodSync(path.join(home, '.dsh'), 0o700)
   write(path.join(home, 'work/memory/INDEX.md'), '- line\n'.repeat(indexLines))
-  for (const m of ['inbox', 'todo', 'ops', 'surf', 'radar']) write(path.join(home, `work/modules/${m}/AGENTS.md`), '# x\n')
+  for (const m of ['inbox', 'todo', 'ops', 'surf', 'radar', 'nas']) {
+    write(path.join(home, `work/modules/${m}/AGENTS.md`), '# x\n')
+    if (lessons !== null) write(path.join(home, `work/modules/${m}/AGENTS.local.md`), lessons)
+  }
   write(path.join(home, 'mcp/run.sh'), `#!/usr/bin/env bash\n${mcp}`, 0o755)
   write(path.join(home, 'plugins/dsh-pod-ui/lib/client.js'), 'export const a = 1\n')
   write(path.join(home, 'plugins/dsh-pod-ui/lib/index.js'), 'export const b = 2\n')
@@ -216,4 +220,37 @@ test('falls back to the vendor main journald.conf when /etc has none', () => {
   assert.match(line(run(home, root, [], env).lines, '1 日志跨重启'), /^FAIL .*Storage=volatile/)
   write(etcMain, '[Journal]\nStorage=persistent\n')
   assert.match(line(run(home, root, [], env).lines, '1 日志跨重启'), /^PASS .*Storage=persistent/)
+})
+
+test('checks each module has a lesson file within 4 KB', () => {
+  let { root, home } = makeHome()
+  assert.match(line(run(home, root).lines, '9 模块踩坑本'), /^PASS /)
+  ;({ root, home } = makeHome({ lessons: null }))
+  assert.match(line(run(home, root).lines, '9 模块踩坑本'), /^FAIL .*缺少 AGENTS\.local\.md：inbox todo ops surf radar nas/)
+  ;({ root, home } = makeHome({ lessons: 'x'.repeat(5000) }))
+  assert.match(line(run(home, root).lines, '9 模块踩坑本'), /^FAIL .*超过 4096 字节/)
+})
+
+test('fails when global + module instructions exceed the agent-instructions budget', () => {
+  let { root, home } = makeHome({ globalBytes: 64000 })
+  assert.match(line(run(home, root).lines, '9 准则额度'), /^FAIL .*maxBytes 65536/)
+  ;({ root, home } = makeHome({ globalBytes: 64000, cordis: '- id: agent-instructions\n  disabled: false\n  config:\n    maxBytes: 131072\n- id: ui-chat\n  config:\n    maxBytes: 10\n' }))
+  assert.match(line(run(home, root).lines, '9 准则额度'), /^PASS .*maxBytes 131072/)
+  ;({ root, home } = makeHome({ globalBytes: 64000, cordis: 'agent-instructions:\n  maxBytes: 131072\n' }))
+  assert.match(line(run(home, root).lines, '9 准则额度'), /^PASS .*maxBytes 131072/)
+})
+
+test('fails the budget check when an instruction file is missing or unreadable, instead of counting it as 0 bytes', () => {
+  const { root, home } = makeHome({ globalBytes: 0 })
+  assert.match(line(run(home, root).lines, '9 准则额度'), /^FAIL .*读不到.*全局 AGENTS\.md/)
+})
+
+test('reads an inline agent-instructions maxBytes', () => {
+  const { root, home } = makeHome({ globalBytes: 64000, cordis: '- id: agent-instructions\n  disabled: false\n  config: { maxBytes: 131072 }\n' })
+  assert.match(line(run(home, root).lines, '9 准则额度'), /^PASS .*maxBytes 131072/)
+})
+
+test('ignores a commented-out maxBytes', () => {
+  const { root, home } = makeHome({ globalBytes: 64000, cordis: '- id: agent-instructions\n  config:\n    # maxBytes: 131072\n' })
+  assert.match(line(run(home, root).lines, '9 准则额度'), /^FAIL .*maxBytes 65536/)
 })
