@@ -332,7 +332,7 @@ exec bwrap \
 
 - **L1 全局准则**：`~/.dsh/AGENTS.md`，限制所有 Agent 行为准则。
 - **L2 长期记忆库**：`~/work/memory/INDEX.md`（严格保证 `<= 80` 行且 `<= 4KB`），下设分类子文件 `user.md`、`reference.md`、`decision.md`、`lesson.md`、`project.md`。
-- **L3 模块与临时账本**：子模块候选记忆 `memory-candidates.md` + 运行流水日志 `.agent-log/YYYY-MM-DD.md` + 单行状态 `status.txt`。
+- **L3 模块与临时账本**：子模块踩坑本 `AGENTS.local.md`（dsh 随模块准则自动加载，模块自己写）+ 子模块候选记忆 `memory-candidates.md` + 运行流水日志 `.agent-log/YYYY-MM-DD.md` + 单行状态 `status.txt`。
 - **L4 Git 历史快照**：配置 `pod-history.service` 每日由 timer 触发，自动提交全量改动至离线版本库 `/var/lib/pod-history`。
 
 #### 5.2 子模块职责划分

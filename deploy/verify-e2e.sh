@@ -304,6 +304,29 @@ check_memory() {
 	if [ ${#missing[@]} -gt 0 ]; then add FAIL "9 模块准则" "缺少 AGENTS.md：${missing[*]}"
 	elif [ ${#wrong[@]} -gt 0 ]; then add FAIL "9 模块准则" "属主不是 dsh:dsh：${wrong[*]}"
 	else add PASS "9 模块准则" "$(wc -w <<<"$MODULES" | tr -d ' ') 个模块的 AGENTS.md 都在，属主 dsh:dsh"; fi
+	# 踩坑本 + 准则额度：dsh 按 agent-instructions 的 maxBytes 加载准则，超额时先丢掉最外层的全局 AGENTS.md
+	local cordis="$DSH_HOME/profiles/$DSH_PROFILE/cordis.patch.yml" budget global_bytes mod_bytes local_bytes total
+	local no_local=() big=() over=() largest=0
+	budget="$(as_dsh awk '/id: *agent-instructions/ || /^agent-instructions:/ {f=1; next} f && /^ *- id:|^[^ #-]/ {f=0} f && /maxBytes:/ {print $2; exit}' "$cordis" 2>/dev/null)"
+	case "$budget" in ''|*[!0-9]*) budget=65536 ;; esac
+	global_bytes="$(as_dsh wc -c < "$DSH_HOME/AGENTS.md" 2>/dev/null | tr -d ' ')"
+	for m in $MODULES; do
+		f="$WORK_DIR/modules/$m"
+		[ -f "$f/AGENTS.md" ] || continue
+		mod_bytes="$(as_dsh wc -c < "$f/AGENTS.md" 2>/dev/null | tr -d ' ')"
+		local_bytes="$(as_dsh wc -c < "$f/AGENTS.local.md" 2>/dev/null | tr -d ' ')"
+		if [ ! -f "$f/AGENTS.local.md" ]; then no_local+=("$m")
+		elif [ "${local_bytes:-0}" -gt 4096 ]; then big+=("$m ${local_bytes}B"); fi
+		[ "${local_bytes:-0}" -gt "$largest" ] && largest="$local_bytes"
+		# 2048：dsh 给每个文件加的标题和外框
+		total=$(( ${global_bytes:-0} + ${mod_bytes:-0} + ${local_bytes:-0} + 2048 ))
+		[ "$total" -gt "$budget" ] && over+=("$m ${total}B")
+	done
+	if [ ${#no_local[@]} -gt 0 ]; then add FAIL "9 模块踩坑本" "缺少 AGENTS.local.md：${no_local[*]}"
+	elif [ ${#big[@]} -gt 0 ]; then add FAIL "9 模块踩坑本" "超过 4096 字节：${big[*]}"
+	else add PASS "9 模块踩坑本" "都在，最大 ${largest} 字节"; fi
+	if [ ${#over[@]} -gt 0 ]; then add FAIL "9 准则额度" "超出 maxBytes ${budget}，dsh 会丢掉全局准则：${over[*]}"
+	else add PASS "9 准则额度" "全局 + 模块准则 + 踩坑本都在 maxBytes ${budget} 以内"; fi
 	# 只看上次快照的结果，不手动触发（触发会提交一次快照）
 	local timer result load
 	timer="$(systemctl is-active pod-history.timer 2>/dev/null)"
