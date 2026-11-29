@@ -244,3 +244,8 @@ test('fails the budget check when an instruction file is missing or unreadable, 
   const { root, home } = makeHome({ globalBytes: 0 })
   assert.match(line(run(home, root).lines, '9 准则额度'), /^FAIL .*读不到.*全局 AGENTS\.md/)
 })
+
+test('reads an inline agent-instructions maxBytes', () => {
+  const { root, home } = makeHome({ globalBytes: 64000, cordis: '- id: agent-instructions\n  disabled: false\n  config: { maxBytes: 131072 }\n' })
+  assert.match(line(run(home, root).lines, '9 准则额度'), /^PASS .*maxBytes 131072/)
+})

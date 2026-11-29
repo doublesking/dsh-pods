@@ -307,7 +307,7 @@ check_memory() {
 	# 踩坑本 + 准则额度：dsh 按 agent-instructions 的 maxBytes 加载准则，超额时先丢掉最外层的全局 AGENTS.md
 	local cordis="$DSH_HOME/profiles/$DSH_PROFILE/cordis.patch.yml" budget global_bytes mod_bytes local_bytes total
 	local no_local=() big=() over=() unread=() largest=0
-	budget="$(as_dsh awk '/id: *agent-instructions/ || /^agent-instructions:/ {f=1; next} f && /^ *- id:|^[^ #-]/ {f=0} f && /maxBytes:/ {print $2; exit}' "$cordis" 2>/dev/null)"
+	budget="$(as_dsh awk '/id: *agent-instructions/ || /^agent-instructions:/ {f=1; next} f && /^ *- id:|^[^ #-]/ {f=0} f && match($0, /maxBytes: *[0-9]+/) {s = substr($0, RSTART, RLENGTH); sub(/[^0-9]+/, "", s); print s; exit}' "$cordis" 2>/dev/null)"
 	case "$budget" in ''|*[!0-9]*) budget=65536 ;; esac
 	# wc 自己打开文件（不用 <），root 跑时也只拿到 dsh 读得到的大小；读不到返回空
 	file_bytes() { as_dsh wc -c -- "$1" 2>/dev/null | awk '{print $1}'; }
