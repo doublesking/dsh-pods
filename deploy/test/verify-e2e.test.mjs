@@ -249,3 +249,8 @@ test('reads an inline agent-instructions maxBytes', () => {
   const { root, home } = makeHome({ globalBytes: 64000, cordis: '- id: agent-instructions\n  disabled: false\n  config: { maxBytes: 131072 }\n' })
   assert.match(line(run(home, root).lines, '9 准则额度'), /^PASS .*maxBytes 131072/)
 })
+
+test('ignores a commented-out maxBytes', () => {
+  const { root, home } = makeHome({ globalBytes: 64000, cordis: '- id: agent-instructions\n  config:\n    # maxBytes: 131072\n' })
+  assert.match(line(run(home, root).lines, '9 准则额度'), /^FAIL .*maxBytes 65536/)
+})
