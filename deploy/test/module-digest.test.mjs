@@ -57,6 +57,8 @@ test('masks verification codes, emails and long numbers', () => {
   assert.match(out, /验证码 <已隐去>/)
   assert.match(out, /<邮箱>/)
   assert.equal(mask('卡号 6222020200112233'), '卡号 <数字>')
+  assert.equal(mask('验证码为： 4839'), '验证码为： <已隐去>')
+  assert.equal(mask('密码是 ab12，别记'), '密码是 <已隐去>，别记')
 })
 
 test('--all lists every Doubles message and --modules narrows the scan', () => {

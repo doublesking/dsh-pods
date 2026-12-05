@@ -62,7 +62,7 @@ function args(argv) {
 // 验证码、密码、邮箱、长串数字不进摘录
 export function mask(s) {
   return s
-    .replace(/(密码|口令|验证码|password|passcode|code)(\s*[:：是为]?\s*)\S+/gi, '$1$2<已隐去>')
+    .replace(/(密码|口令|验证码|password|passcode|code)([\s:：是为]*)[^\s，。,;；]+/gi, '$1$2<已隐去>')
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<邮箱>')
     .replace(/\d{6,}/g, '<数字>')
 }
@@ -126,8 +126,8 @@ export function digest({ dshHome = DSH_HOME, workDir = WORK_DIR, modules = MODUL
     parts.push(`## ${m}（Doubles 发言 ${msgs.length} 条，疑似纠正或「记住」${hits.length} 条）`)
     for (const x of shown) {
       parts.push(`- ${cst(x.time)}${x.cue ? ' 〔疑似纠正/记住〕' : ''}`)
-      if (x.prev) parts.push(`  - ${m} 上一句：${mask(clip(x.prev, PREV_MAX, true))}`)
-      parts.push(`  - Doubles：${mask(clip(x.text, MSG_MAX))}`)
+      if (x.prev) parts.push(`  - ${m} 上一句：${clip(mask(x.prev), PREV_MAX, true)}`)
+      parts.push(`  - Doubles：${clip(mask(x.text), MSG_MAX)}`)
     }
     parts.push('')
   }
