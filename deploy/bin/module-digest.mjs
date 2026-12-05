@@ -19,7 +19,7 @@ const PREV_MAX = 240
 function usage() {
   return `module-digest ${VERSION}
 用法：module-digest [--since 时间] [--until 时间] [--modules surf,ops] [--all]
-  --since  起点，YYYY-MM-DD（按 CST 当天 0 点）或 ISO 时间；默认取 ~/work/review/ 里最新一份复盘的修改时间，没有就取 24 小时前
+  --since  起点，YYYY-MM-DD（按 CST 当天 0 点）或 ISO 时间；默认取 ~/work/review/ 里最新一份复盘那天的 22:30，没有就取 24 小时前
   --until  终点，默认现在
   --all    列出范围内 Doubles 的每一句，不只疑似纠正和「记住」`
 }
@@ -31,16 +31,15 @@ function parseTime(s) {
   return t
 }
 
+// 从最新一份复盘那天 22:30（CST）起，盖住复盘跑的那段时间；和上次有重叠没关系，踩坑本里已有的不会重复补
 function defaultSince() {
-  const dir = path.join(WORK_DIR, 'review')
-  let newest = 0
+  let newest = ''
   try {
-    for (const f of fs.readdirSync(dir)) {
-      if (!/^\d{4}-\d{2}-\d{2}\.md$/.test(f)) continue
-      newest = Math.max(newest, fs.statSync(path.join(dir, f)).mtimeMs)
+    for (const f of fs.readdirSync(path.join(WORK_DIR, 'review'))) {
+      if (/^\d{4}-\d{2}-\d{2}\.md$/.test(f) && f > newest) newest = f
     }
   } catch {}
-  return newest || Date.now() - 24 * 3600 * 1000
+  return newest ? Date.parse(`${newest.slice(0, 10)}T22:30:00+08:00`) : Date.now() - 24 * 3600 * 1000
 }
 
 function args(argv) {

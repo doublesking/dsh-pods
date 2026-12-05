@@ -71,12 +71,15 @@ test('--all lists every Doubles message and --modules narrows the scan', () => {
   assert.match(ops, /以后磁盘报警阈值都按 85%/)
 })
 
-test('defaults to the newest review file and says so when nothing happened', () => {
+test('defaults to 22:30 on the newest review date and says so when nothing happened', () => {
   const fx = fixture()
   fs.mkdirSync(path.join(fx.work, 'review'), { recursive: true })
-  fs.writeFileSync(path.join(fx.work, 'review', '2026-12-05.md'), 'x')
+  fs.writeFileSync(path.join(fx.work, 'review', '2026-12-04.md'), 'x')
   const out = run(fx)
-  assert.match(out, /范围内各模块没有 Doubles 的发言/)
+  assert.match(out, /# 模块会话摘录 12-04 22:30/)
+  assert.match(out, /不对，你又忘了/)
+  fs.writeFileSync(path.join(fx.work, 'review', '2026-12-05.md'), 'x')
+  assert.match(run(fx), /范围内各模块没有 Doubles 的发言/)
 })
 
 test('nightly review runs the digest and keeps the red-line exclusions', () => {
