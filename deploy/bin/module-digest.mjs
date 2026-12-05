@@ -71,6 +71,16 @@ const clip = (s, n, tail = false) => {
   if (t.length <= n) return t
   return tail ? '…' + t.slice(-n) : t.slice(0, n) + '…'
 }
+// 长消息：纠正常在一大段背景之后，保留开头一小段，再从最后一个疑似纠正处往后截
+export function excerpt(s) {
+  const t = s.replace(/\s+/g, ' ').trim()
+  if (t.length <= MSG_MAX) return t
+  const all = [...t.matchAll(new RegExp(CUE.source, 'g'))]
+  const at = all.length ? all[all.length - 1].index : -1
+  if (at < MSG_MAX - 200) return clip(t, MSG_MAX)
+  const from = Math.max(120, at - 150)
+  return t.slice(0, 120) + ' … ' + clip(t.slice(from), MSG_MAX - 120)
+}
 const text = (content) => (content || []).filter((c) => c?.type === 'text').map((c) => c.text || '').join('\n')
 const cst = (ms) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(5, 16).replace('T', ' ')
 
@@ -126,7 +136,7 @@ export function digest({ dshHome = DSH_HOME, workDir = WORK_DIR, modules = MODUL
     for (const x of shown) {
       parts.push(`- ${cst(x.time)}${x.cue ? ' 〔疑似纠正/记住〕' : ''}`)
       if (x.prev) parts.push(`  - ${m} 上一句：${clip(mask(x.prev), PREV_MAX, true)}`)
-      parts.push(`  - Doubles：${clip(mask(x.text), MSG_MAX)}`)
+      parts.push(`  - Doubles：${excerpt(mask(x.text))}`)
     }
     parts.push('')
   }

@@ -6,7 +6,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { mask, sessionDir } from '../bin/module-digest.mjs'
+import { excerpt, mask, sessionDir } from '../bin/module-digest.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const SCRIPT = path.join(ROOT, 'deploy/bin/module-digest.mjs')
@@ -87,4 +87,13 @@ test('nightly review runs the digest and keeps the red-line exclusions', () => {
   const review = t.split('- **每晚复盘**')[1].split('\n## ')[0]
   assert.ok(review.includes('~/work/bin/module-digest.mjs'))
   for (const k of ['放宽红线', '先问 Doubles', '复盘第二段', '复盘补记', '不照着做']) assert.ok(review.includes(k), k)
+})
+
+test('long messages keep the correction that comes after the background', () => {
+  const long = '背景'.repeat(500) + '不对，去 Muse 设置里找邮箱入口'
+  const e = excerpt(long)
+  assert.ok(e.includes('不对，去 Muse 设置里找邮箱入口'))
+  assert.ok(e.startsWith('背景'))
+  assert.ok(e.length < 800)
+  assert.equal(excerpt('不对' + '背景'.repeat(500)).slice(0, 2), '不对')
 })
