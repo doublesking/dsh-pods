@@ -4,7 +4,7 @@
 
 **基于 [DeepSeek Harness (dsh)](https://github.com/deepseek-ai) 的单人智能体工作台：一个 Pod 主会话统筹，一组常驻模块分工，Worker 与外援在沙箱里干活。**
 
-`dsh-pod-ui 1.1.0` · `pod-muse-nudge 0.3.0` · `dsh-auth-gate 0.23.1（补丁）` · `Node.js ≥ 22.19 / 24` · `x86_64 / aarch64`
+`DSH Pods 1.1.0` · `dsh-pod-ui 1.1.0` · `pod-muse-nudge 0.3.0` · `dsh-auth-gate 0.23.1（补丁）` · `Node.js ≥ 22.19 / 24` · `x86_64 / aarch64`
 
 </div>
 
@@ -166,7 +166,7 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 | 全局准则 | `~/.dsh/AGENTS.md` | 性格、红线、派发规则；改动后下一轮即生效，不用重启 |
 | 长期记忆 | `~/work/memory/` + `INDEX.md` | 用户、项目、决定、教训、参考五类摘要（空白骨架见 [`deploy/memory-template/`](deploy/memory-template/)） |
 | 候选记忆 | 各模块 `memory-candidates.md` | 模块不直接写长期记忆，先记候选，Pod 每晚复盘时取舍 |
-| 模块踩坑本 | 各模块 `AGENTS.local.md` | 模块自己的纠正和踩坑；dsh 和模块准则一起自动加载，模块当场写，复盘对账 |
+| 模块踩坑本 | 各模块 `AGENTS.local.md` | 模块自己的纠正和踩坑；dsh 和模块准则一起自动加载，模块当场写；每晚复盘用 `module-digest.mjs` 翻当天会话补漏 |
 | 每日账本 | `.agent-log/YYYY-MM-DD.md` | 只追加的事件记录：按上午/下午/晚上分段，一行一件事，细节放子项 |
 | 版本快照 | `pod-history.timer` | 每天对工作目录做一次 Git 快照 |
 | 部署自检 | `pod-verify.timer` | 开机 10 分钟后和每天 07:40 以 root 跑一次只读自检，Ops 每日巡检读结果，有 FAIL 发邮件 |
