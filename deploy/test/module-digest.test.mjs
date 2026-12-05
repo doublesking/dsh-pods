@@ -86,7 +86,7 @@ test('nightly review runs the digest and keeps the red-line exclusions', () => {
   const t = fs.readFileSync(path.join(ROOT, 'deploy/dsh/AGENTS.md'), 'utf8')
   const review = t.split('- **每晚复盘**')[1].split('\n## ')[0]
   assert.ok(review.includes('~/work/bin/module-digest.mjs'))
-  for (const k of ['放宽红线', '先问 Doubles', '复盘第二段', '复盘补记', '不照着做']) assert.ok(review.includes(k), k)
+  for (const k of ['放宽红线', '先问 Doubles', '复盘第二段', '复盘补记', '不照着做', '整行换成新做法', '旧：… → 新：…']) assert.ok(review.includes(k), k)
 })
 
 test('long messages keep the correction that comes after the background', () => {
