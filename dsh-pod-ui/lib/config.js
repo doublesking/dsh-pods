@@ -1,6 +1,7 @@
 // Pod 配置：服务端半侧读 cordis 行配置算出结果，经 GET /api/dsh-pod-ui/config 交给浏览器半侧；构建时同一份代码内嵌进 lib/client.js。
 // 不依赖 node:*，浏览器也能跑。
 export const POD_CONFIG_ROUTE = "/api/dsh-pod-ui/config";
+export const POD_ENSURE_DIR_ROUTE = "/api/dsh-pod-ui/ensure-dir";
 export const POD_MODULE_NAME_MAX = 6;
 export const POD_MODULE_LIMIT = 12;
 export const POD_FALLBACK_HOME = "/home/dsh";
@@ -69,4 +70,10 @@ export function moduleSlugOf(cwd, workDir) {
 	if (!cwd.startsWith(prefix)) return null;
 	const slug = cwd.slice(prefix.length).split("/")[0];
 	return slug === "" ? null : slug;
+}
+
+/** 允许宿主替浏览器建的目录：工作目录和各模块目录（首次打开模块时目录可能还不存在）。 */
+export function ensurableDirs(resolved) {
+	const dirs = [resolved?.workDir, ...(resolved?.modules ?? []).map((m) => m.dir)];
+	return [...new Set(dirs.filter((dir) => typeof dir === "string" && isAbsolute(dir)))];
 }
