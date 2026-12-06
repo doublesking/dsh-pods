@@ -5479,7 +5479,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		function guideModuleOf(sessionId, byId) {
 			const summary = sessionId == null ? null : byId?.[sessionId];
 			if (summary == null || summary.blank === true) return pendingBind?.kind === "module" ? pendingBind.name : null;
-			if (summary.origin === "subagent") return null;
+			if (summary.origin === "subagent" || !pinnedSessions.has(sessionId)) return null;
 			const name = moduleNameOf(summary);
 			return MODULE_CATALOG.some((entry) => entry.name === name) ? name : null;
 		}
