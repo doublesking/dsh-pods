@@ -4,7 +4,7 @@
 
 **基于 [DeepSeek Harness (dsh)](https://github.com/deepseek-ai) 的单人智能体工作台：一个 Pod 主会话统筹，一组常驻模块分工，Worker 与外援在沙箱里干活。**
 
-`DSH Pods 1.1.0` · `dsh-pod-ui 1.1.0` · `pod-muse-nudge 0.3.0` · `dsh-auth-gate 0.23.1（补丁）` · `Node.js ≥ 22.19 / 24` · `x86_64 / aarch64`
+`DSH Pods 1.2.0` · `dsh-pod-ui 1.2.0` · `pod-muse-nudge 0.3.0` · `dsh-auth-gate 0.23.1（补丁）` · `Node.js ≥ 22.19 / 24` · `x86_64 / aarch64`
 
 </div>
 
