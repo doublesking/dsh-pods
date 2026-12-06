@@ -27,14 +27,18 @@ EXPECTED_PORTS=(
 	"*:443|lucky 入口|FAIL"
 	"*:16601|lucky 面板|WARN"
 	"*:25774|komari|WARN"
-	"127.0.0.1:8080|xray|WARN"
-	"127.0.0.1:8443|xray|WARN"
+	"127.0.0.1:8080|本机代理|WARN"
+	"*:2053|sing-box|WARN"
+	"*:8443|sing-box|WARN"
+	"127.0.0.1:9443|lucky 本机 TLS（sing-box reality 握手目标）|WARN"
+	"127.0.0.1:20241|cloudflared 指标|WARN"
+	"127.0.0.1:4330|pmlogger|WARN"
 	"0.0.0.0:22|sshd|FAIL"
 	"127.0.0.1:3000|Pod 浏览器看屏|WARN"
 	"127.0.0.1:9224|Pod 浏览器 CDP|WARN"
 )
 # 只看是否 active 的服务（邻居只看状态，不碰）
-SERVICES=(dsh-personal lucky komari xray tailscaled docker sshd firewalld fail2ban)
+SERVICES=(dsh-personal lucky komari sing-box tailscaled docker sshd firewalld fail2ban)
 
 LINES=()
 add() { LINES+=("$1 | $2 | $3"); }
@@ -109,10 +113,10 @@ check_ports() {
 	else
 		add "$worst" "端口" "没在听：${missing[*]}"
 	fi
-	# 预期之外的监听（44321 未查明、tailscale 自己的临时端口除外）
+	# 预期之外的监听（44321 未查明、pmlogger 的 ::1:4330、tailscale 自己的临时端口除外）
 	# *:111 rpcbind：2026-11-09 Doubles 确认由防火墙拦住、未对公网开放，故不再算「预期外」；
 	# 注意安全控制点在防火墙侧，防火墙规则一变就要重新评估这一条。
-	known="$( { printf '%s\n' "${EXPECTED_PORTS[@]}" | cut -d'|' -f1; printf '%s\n' "127.0.0.1:44321" "::1:44321" "*:111"; } \
+	known="$( { printf '%s\n' "${EXPECTED_PORTS[@]}" | cut -d'|' -f1; printf '%s\n' "127.0.0.1:44321" "::1:44321" "::1:4330" "*:111"; } \
 		| while IFS= read -r raw; do [ -n "$raw" ] && norm_addr "$raw"; done | sort -u)"
 	extra="$(grep -vxF -f <(printf '%s\n' "$known") <<<"$listening" \
 		| grep -vE '^(100\.100\.1\.6:|fd7a:115c:a1e0:)' | tr '\n' ' ')"
